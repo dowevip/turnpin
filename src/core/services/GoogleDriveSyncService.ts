@@ -196,7 +196,7 @@ export class GoogleDriveSyncService {
       await this.saveState();
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'ChatGPT 以太上传失败';
+      const message = error instanceof Error ? error.message : '句签上传失败';
       console.error('[GoogleDriveSyncService] ChatGPT upload failed:', message);
       this.updateState({ isSyncing: false, error: message });
       await this.saveState();
@@ -218,7 +218,7 @@ export class GoogleDriveSyncService {
 
       const metadata = await this.findAppDataFileMetadata(token, CHATGPT_SYNC_FILE_NAME);
       if (!metadata) {
-        throw new Error('云端未找到 ChatGPT 以太同步数据');
+        throw new Error('云端未找到 句签同步数据');
       }
 
       const payload = await this.downloadJsonWithRetry<ChatGPTSyncPayload>(token, metadata.id);
@@ -234,7 +234,7 @@ export class GoogleDriveSyncService {
       await this.saveState();
       return payload;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'ChatGPT 以太下载失败';
+      const message = error instanceof Error ? error.message : '句签下载失败';
       console.error('[GoogleDriveSyncService] ChatGPT download failed:', message);
       this.updateState({ isSyncing: false, error: message });
       await this.saveState();

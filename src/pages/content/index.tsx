@@ -231,6 +231,6 @@ function initializeChatGPT(): void {
     });
   } catch (error) {
     if (isExtensionContextInvalidatedError(error)) return;
-    console.error('[ChatGPT Ether] Fatal initialization error:', error);
+    console.error('[Turnpin] Fatal initialization error:', error);
   }
 })();

@@ -4,10 +4,10 @@
 
 本项目包含基于 Nagi-ovo 的 Gemini Voyager 修改而来的工作。
 
-ChatGPT以太是面向 ChatGPT 网页端的独立改造版本，当前用户可见品牌为：
+句签是面向 ChatGPT 网页端的独立改造版本，当前用户可见品牌为：
 
-- 中文：ChatGPT以太
-- 英文：ChatGPT Ether
+- 中文：句签
+- 英文：Turnpin
 
 本项目不是 OpenAI 官方产品，也不是 Google 官方产品。
 

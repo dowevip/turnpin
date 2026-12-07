@@ -53,7 +53,7 @@ async function runSilentAutoSync(): Promise<void> {
     if (!validateChatGPTSyncPayload(payload)) return;
     await googleDriveSyncService.uploadChatGPTPayload(payload, false);
   } catch (error) {
-    console.warn('[ChatGPT Ether Background] Auto-sync skipped:', error);
+    console.warn('[Turnpin Background] Auto-sync skipped:', error);
   }
 }
 

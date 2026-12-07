@@ -210,7 +210,7 @@ export function TimelineDrawer({
         },
       },
     ).catch((error: unknown) => {
-      console.warn('[ChatGPT Ether] Timeline navigation failed', error);
+      console.warn('[Turnpin] Timeline navigation failed', error);
       return false;
     });
 

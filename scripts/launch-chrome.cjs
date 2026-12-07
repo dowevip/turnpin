@@ -13,7 +13,7 @@ const BUILD_POLL_INTERVAL_MS = Number(process.env.CHROME_OPEN_POLL_INTERVAL_MS) 
 const repoRoot = path.resolve(__dirname, '..');
 const distDir = path.join(repoRoot, 'dist_chrome');
 const manifestPath = path.join(distDir, 'manifest.json');
-const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chatgpt-ether-chrome-'));
+const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'turnpin-chrome-'));
 
 let devProcess,
   chromeRunner,

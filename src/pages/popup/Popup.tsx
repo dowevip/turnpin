@@ -50,6 +50,7 @@ export function Popup() {
       {/* Compact Header */}
       <header className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
         <div className="flex items-center gap-2">
+          <img src="/icon-32.png" alt="" width={24} height={24} className="size-6 shrink-0" />
           <h1 className="text-[15px] font-semibold tracking-tight">{t('extName')}</h1>
           <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
             v2

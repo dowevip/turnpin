@@ -114,7 +114,7 @@
     "message": "收藏消息数量"
   },
   "diagSubtitle": {
-    "message": "当前 ChatGPT以太 运行状态"
+    "message": "当前 句签运行状态"
   },
   "diagTimelineNodeCount": {
     "message": "时间轴节点数量"
@@ -135,10 +135,10 @@
     "message": "展开"
   },
   "extDescription": {
-    "message": "Personal ChatGPT conversation manager"
+    "message": "搜索 ChatGPT 对话、收藏消息，并快速调用常用提示词。"
   },
   "extName": {
-    "message": "ChatGPT以太"
+    "message": "句签 Turnpin"
   },
   "favorite": {
     "message": "收藏"
@@ -504,7 +504,7 @@
     "message": "上次上传时间"
   },
   "syncOverwriteSuccess": {
-    "message": "ChatGPT以太 已用云端数据覆盖本地。"
+    "message": "句签已用云端数据覆盖本地。"
   },
   "syncPrivacyNote": {
     "message": "仅同步提示词、收藏消息元数据和设置，不同步完整聊天正文。"
@@ -522,7 +522,7 @@
     "message": "同步状态"
   },
   "syncSubtitle": {
-    "message": "ChatGPT以太 手动同步"
+    "message": "句签手动同步"
   },
   "syncTitle": {
     "message": "Google Drive 同步"
@@ -534,7 +534,7 @@
     "message": "上传到云端失败"
   },
   "syncUploadSuccess": {
-    "message": "ChatGPT以太 已上传到云端。"
+    "message": "句签已上传到云端。"
   },
   "syncUploadToCloud": {
     "message": "上传到云端"

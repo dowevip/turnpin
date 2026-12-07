@@ -210,7 +210,7 @@ export function PromptVaultPanel({ embedded = true, mode = 'quick-access' }: Pro
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `chatgpt-ether-prompts-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `turnpin-prompts-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
     setMessage(t('pvExported'));

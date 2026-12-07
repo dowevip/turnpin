@@ -25,7 +25,7 @@ export const baseManifest = {
         default_locale: 'en',
       }
     : {}),
-  ...(isDev ? { name: 'ChatGPT Ether (Dev)' } : {}),
+  ...(isDev ? { name: 'Turnpin (Dev)' } : {}),
 } as ManifestV3Export;
 
 export const baseBuildOptions: BuildOptions = {

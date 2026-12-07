@@ -2,7 +2,7 @@
 
 [English](./PRIVACY.md) · **简体中文**
 
-本说明适用于 ChatGPT以太的当前源码版本。ChatGPT以太是一款独立开发的 Chrome 扩展，用于 ChatGPT 网页端。
+本说明适用于 句签的当前源码版本。句签是一款独立开发的 Chrome 扩展，用于 ChatGPT 网页端。
 
 ## ChatGPT 页面和账号数据
 

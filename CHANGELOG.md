@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Renamed ChatGPT Ether to Turnpin (句签), replaced the extension and website icon, and moved the project’s GitHub links to `dowevip/turnpin`.
 - Timeline and search use the current conversation response alongside live message elements. Jumping to an older message waits for ChatGPT to load earlier pages and keeps scrolling while history is loading.
 - Google Drive backups cover saved prompts, bookmarks, and supported preferences. Manual merge is available alongside optional automatic uploads after prompt or bookmark changes.
 - Retired the floating launcher, conversation folders and notes, diagnostics, and automatic time-context insertion. Existing prompts and bookmarks retain their storage keys.

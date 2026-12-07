@@ -1,7 +1,7 @@
 {
-  "name": "chatgpt-ether",
+  "name": "turnpin",
   "version": "1.0.0-beta",
-  "description": "Personal ChatGPT conversation manager",
+  "description": "Search conversations, bookmark replies, and reuse prompts in ChatGPT.",
   "homepage": "https://chatgpt-ether.shuspace.cn",
   "keywords": [
     "chatgpt",
@@ -19,7 +19,7 @@
   "author": "Dowe Hsiao",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dowevip/chatgpt-ether.git"
+    "url": "https://github.com/dowevip/turnpin.git"
   },
   "scripts": {
     "bump": "bun scripts/bump-version.js",

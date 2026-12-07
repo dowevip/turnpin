@@ -114,7 +114,7 @@
     "message": "Starred message count"
   },
   "diagSubtitle": {
-    "message": "Current ChatGPT Ether runtime status"
+    "message": "Current Turnpin runtime status"
   },
   "diagTimelineNodeCount": {
     "message": "Timeline node count"
@@ -135,10 +135,10 @@
     "message": "Expand"
   },
   "extDescription": {
-    "message": "Personal ChatGPT conversation manager"
+    "message": "Search conversations, bookmark replies, and reuse prompts in ChatGPT."
   },
   "extName": {
-    "message": "ChatGPT Ether"
+    "message": "Turnpin"
   },
   "favorite": {
     "message": "Favorite"
@@ -504,7 +504,7 @@
     "message": "Last upload"
   },
   "syncOverwriteSuccess": {
-    "message": "ChatGPT Ether local data overwritten from cloud."
+    "message": "Turnpin local data overwritten from cloud."
   },
   "syncPrivacyNote": {
     "message": "Only syncs prompts, starred message metadata, and settings. Full chat content is not synced."
@@ -522,7 +522,7 @@
     "message": "Sync status"
   },
   "syncSubtitle": {
-    "message": "ChatGPT Ether manual sync"
+    "message": "Turnpin manual sync"
   },
   "syncTitle": {
     "message": "Google Drive Sync"
@@ -534,7 +534,7 @@
     "message": "Upload to cloud failed"
   },
   "syncUploadSuccess": {
-    "message": "ChatGPT Ether uploaded to cloud."
+    "message": "Turnpin uploaded to cloud."
   },
   "syncUploadToCloud": {
     "message": "Upload to cloud"

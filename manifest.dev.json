@@ -1,7 +1,7 @@
 {
-  "name": "ChatGPT Ether",
-  "short_name": "ChatGPT Ether",
-  "description": "Personal ChatGPT conversation manager",
+  "name": "Turnpin",
+  "short_name": "Turnpin",
+  "description": "Search conversations, bookmark replies, and reuse prompts in ChatGPT.",
   "action": {
     "default_icon": "public/dev-icon-32.png",
     "default_popup": "src/pages/popup/index.html"

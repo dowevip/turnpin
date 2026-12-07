@@ -165,14 +165,15 @@ function OptionsContent() {
   const { language, t } = useLanguage();
   const [activeSection, setActiveSection] = useState<Section>('preferences');
   const isChinese = language === 'zh';
+  const brand = t('extName');
   const pageTitle = isChinese ? '设置' : 'Settings';
 
   useDarkMode();
 
   useEffect(() => {
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
-    document.title = `ChatGPT Ether · ${pageTitle}`;
-  }, [language, pageTitle]);
+    document.title = `${brand} · ${pageTitle}`;
+  }, [brand, language, pageTitle]);
 
   const sections = [
     {
@@ -207,7 +208,7 @@ function OptionsContent() {
       <header className="bg-card border-b">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-8">
           <img src="/icon-32.png" alt="" width={32} height={32} className="size-8 rounded-lg" />
-          <span className="text-sm font-semibold">ChatGPT Ether</span>
+          <span className="text-sm font-semibold">{brand}</span>
           <h1 className="text-muted-foreground border-l pl-3 text-sm">{pageTitle}</h1>
         </div>
       </header>

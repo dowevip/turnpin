@@ -210,7 +210,9 @@ function stripChatGPTTitleSuffix(title: string): string {
 function isUsableConversationTitle(title: string): boolean {
   const normalized = title.trim().toLowerCase();
   if (!normalized) return false;
-  return !['chatgpt', 'chattrail', 'chatgpt ether', 'chatgpt voyager'].includes(normalized);
+  return !['chatgpt', 'turnpin', '句签 turnpin', 'chattrail', 'chatgpt ether', 'chatgpt voyager'].includes(
+    normalized,
+  );
 }
 
 function queryFirst(selectors: string[]): HTMLElement | null {
@@ -1229,7 +1231,7 @@ export async function scrollChatGPTMessageIntoView(
 
   // Last resort: native scrollIntoView if the computed scroll did not bring it into view
   if (element.isConnected && !isElementInViewport(element)) {
-    console.warn('[ChatGPT Ether] computed scroll had no effect, using scrollIntoView', {
+    console.warn('[Turnpin] computed scroll had no effect, using scrollIntoView', {
       container: describeElement(containerEl),
     });
     element.scrollIntoView({ block: 'start', behavior: 'auto' });

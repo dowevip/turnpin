@@ -4,10 +4,10 @@ Language: **English** | [中文](./NOTICE.zh-CN.md)
 
 This project contains modified work based on Gemini Voyager by Nagi-ovo.
 
-ChatGPT Ether is an independent adaptation for the ChatGPT web app. The current user-facing brand names are:
+Turnpin is an independent adaptation for the ChatGPT web app. The current user-facing brand names are:
 
-- Chinese: ChatGPT以太
-- English: ChatGPT Ether
+- Chinese: 句签
+- English: Turnpin
 
 This project is not an official OpenAI product and is not an official Google product.
 
