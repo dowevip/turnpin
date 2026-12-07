@@ -2,59 +2,58 @@
 
 @layer base {
   :root {
-    --background: #fbfaff;
-    --foreground: #202332;
+    --background: #ffffff;
+    --foreground: #0d0d0d;
     --card: #ffffff;
-    --card-foreground: #202332;
+    --card-foreground: #0d0d0d;
     --popover: #ffffff;
-    --popover-foreground: #202332;
-    --primary: #7c6ff6;
-    --primary-hover: #6e61e8;
+    --popover-foreground: #0d0d0d;
+    --primary: #18181b;
+    --primary-hover: #27272a;
     --primary-foreground: #ffffff;
-    --secondary: #f7f6fc;
-    --secondary-foreground: #202332;
-    --muted: #f7f6fc;
-    --muted-foreground: #667085;
-    --accent: #f4f2ff;
-    --accent-foreground: #3d365c;
+    --secondary: #f4f4f5;
+    --secondary-foreground: #18181b;
+    --muted: #f4f4f5;
+    --muted-foreground: #6b7280;
+    --accent: #f4f4f5;
+    --accent-foreground: #18181b;
     --destructive: #e5484d;
     --destructive-foreground: #ffffff;
     --destructive-soft: #fff1f2;
-    --border: #e7e4f8;
-    --input: #e7e4f8;
-    --ring: #a99bff;
+    --border: #e4e4e7;
+    --input: #e4e4e7;
+    --ring: #71717a;
     --radius: 0.625rem;
   }
 
   .dark {
-    --background: #101014;
+    --background: #0f0f11;
     --foreground: #f4f4f5;
-    --card: #171821;
+    --card: #18181b;
     --card-foreground: #f4f4f5;
-    --popover: #171821;
+    --popover: #18181b;
     --popover-foreground: #f4f4f5;
-    --primary: #a99bff;
-    --primary-hover: #b8adff;
-    --primary-foreground: #101014;
-    --secondary: #20212b;
+    --primary: #f4f4f5;
+    --primary-hover: #e4e4e7;
+    --primary-foreground: #09090b;
+    --secondary: #27272a;
     --secondary-foreground: #f4f4f5;
-    --muted: #20212b;
+    --muted: #27272a;
     --muted-foreground: #a1a1aa;
-    --accent: rgba(169, 155, 255, 0.14);
+    --accent: #27272a;
     --accent-foreground: #f4f4f5;
     --destructive: #ff6b70;
-    --destructive-foreground: #101014;
+    --destructive-foreground: #09090b;
     --destructive-soft: rgba(229, 72, 77, 0.14);
-    --border: rgba(220, 220, 230, 0.12);
-    --input: rgba(220, 220, 230, 0.16);
-    --ring: #a99bff;
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.14);
+    --ring: #a1a1aa;
   }
 
   * {
     border-color: var(--border);
   }
 
-  /* Disable default View Transition crossfade — we use a custom clip-path circle expand */
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none;

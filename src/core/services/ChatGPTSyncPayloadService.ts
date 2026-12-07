@@ -1,21 +1,5 @@
 import browser from 'webextension-polyfill';
 
-import {
-  CHATGPT_CONVERSATIONS_STORAGE_KEY,
-  CHATGPT_FOLDERS_STORAGE_KEY,
-  listChatGPTConversations,
-  listChatGPTFolders,
-} from './ChatGPTConversationService';
-import {
-  CHATGPT_PROMPT_VAULT_STORAGE_KEY,
-  listChatGPTPrompts,
-} from './ChatGPTPromptVaultService';
-import {
-  CHATGPT_STARRED_MESSAGES_STORAGE_KEY,
-  listChatGPTStarredMessages,
-} from './ChatGPTStarredService';
-
-import type { ChatGPTConversationIndex, ChatGPTFolder } from '@/core/types/conversation';
 import type { ChatGPTPromptVaultItem } from '@/core/types/prompt';
 import type { ChatGPTStarredMessage } from '@/core/types/starred';
 import type {
@@ -25,15 +9,26 @@ import type {
   ChatGPTSyncSettings,
 } from '@/core/types/sync';
 
+import {
+  CHATGPT_PROMPT_VAULT_STORAGE_KEY,
+  listChatGPTPrompts,
+} from './ChatGPTPromptVaultService';
+import {
+  clampTimelineWidth,
+  getChatGPTSettings,
+  normalizeThemeMode,
+  updateChatGPTSettings,
+} from './ChatGPTSettingsService';
+import {
+  CHATGPT_STARRED_MESSAGES_STORAGE_KEY,
+  MAX_STARRED_SNIPPET_LENGTH,
+  listChatGPTStarredMessages,
+} from './ChatGPTStarredService';
+
 export const CHATGPT_SYNC_SCHEMA_VERSION = 1;
 const CHATGPT_SYNC_SOURCE = 'chatgpt-ether';
 export const CHATGPT_SYNC_BACKUP_STORAGE_KEY = 'chatgptEther.sync.localBackup';
 export const CHATGPT_SCHEMA_VERSION_STORAGE_KEY = 'chatgptEther.schemaVersion';
-export const CHATGPT_TIMELINE_VISIBLE_STORAGE_KEY = 'chatgptEther.timeline.visible';
-export const CHATGPT_TIMELINE_WIDTH_STORAGE_KEY = 'chatgptEther.timeline.width';
-export const CHATGPT_TIMELINE_HEIGHT_STORAGE_KEY = 'chatgptEther.timeline.height';
-export const CHATGPT_FOLDERS_PANEL_COLLAPSED_STORAGE_KEY =
-  'chatgptEther.foldersPanel.collapsed';
 
 const SUSPICIOUS_TRANSCRIPT_KEYS = new Set([
   'messages',
@@ -64,11 +59,6 @@ function stringValue(value: unknown, limit = 200): string {
   return typeof value === 'string' ? value.trim().slice(0, limit) : '';
 }
 
-function nullableString(value: unknown, limit = 200): string | null {
-  const text = stringValue(value, limit);
-  return text || null;
-}
-
 function stringArray(value: unknown, limit = 40): string[] {
   if (!Array.isArray(value)) return [];
   return Array.from(
@@ -83,7 +73,9 @@ function stringArray(value: unknown, limit = 40): string[] {
 
 function truncateSnippet(value: unknown): string {
   const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-  return text.length > 100 ? `${text.slice(0, 97)}...` : text;
+  return text.length > MAX_STARRED_SNIPPET_LENGTH
+    ? `${text.slice(0, MAX_STARRED_SNIPPET_LENGTH - 3)}...`
+    : text;
 }
 
 function sanitizePrompt(value: unknown): ChatGPTPromptVaultItem | null {
@@ -99,42 +91,16 @@ function sanitizePrompt(value: unknown): ChatGPTPromptVaultItem | null {
     content,
     tags: stringArray(value.tags),
     favorite: Boolean(value.favorite),
+    usageCount:
+      typeof value.usageCount === 'number' && Number.isFinite(value.usageCount) && value.usageCount > 0
+        ? Math.round(value.usageCount)
+        : undefined,
+    lastUsedAt:
+      typeof value.lastUsedAt === 'number' && Number.isFinite(value.lastUsedAt) && value.lastUsedAt > 0
+        ? value.lastUsedAt
+        : undefined,
     createdAt: numberOrNow(value.createdAt),
     updatedAt: numberOrNow(value.updatedAt),
-  };
-}
-
-function sanitizeFolder(value: unknown): ChatGPTFolder | null {
-  if (!isRecord(value)) return null;
-  const id = stringValue(value.id, 160);
-  const name = stringValue(value.name, 80);
-  if (!id || !name) return null;
-
-  return {
-    id,
-    name,
-    parentId: nullableString(value.parentId, 160),
-    createdAt: numberOrNow(value.createdAt),
-    updatedAt: numberOrNow(value.updatedAt),
-  };
-}
-
-function sanitizeConversation(value: unknown): ChatGPTConversationIndex | null {
-  if (!isRecord(value)) return null;
-  const conversationId = stringValue(value.conversationId, 200);
-  const title = stringValue(value.title, 240);
-  const url = stringValue(value.url, 500);
-  if (!conversationId || !title || !url) return null;
-
-  return {
-    conversationId,
-    title,
-    url,
-    folderId: nullableString(value.folderId, 160),
-    note: typeof value.note === 'string' ? value.note.slice(0, 2000) : '',
-    createdAt: numberOrNow(value.createdAt),
-    updatedAt: numberOrNow(value.updatedAt),
-    lastOpenedAt: numberOrNow(value.lastOpenedAt),
   };
 }
 
@@ -158,7 +124,7 @@ function sanitizeStarredMessage(value: unknown): ChatGPTStarredMessage | null {
     turnId: stringValue(value.turnId, 200) || undefined,
     messageId: stringValue(value.messageId, 200) || undefined,
     messageAnchor,
-    role: 'user',
+    role: value.role === 'assistant' ? 'assistant' : 'user',
     snippet,
     fingerprint: stringValue(value.fingerprint, 120) || undefined,
     createdAt: numberOrNow(value.createdAt),
@@ -173,13 +139,20 @@ function sanitizeSettings(value: unknown): ChatGPTSyncSettings {
       typeof value.timelineVisible === 'boolean' ? value.timelineVisible : undefined,
     timelineWidth:
       typeof value.timelineWidth === 'number' && Number.isFinite(value.timelineWidth)
-        ? value.timelineWidth
+        ? clampTimelineWidth(value.timelineWidth)
         : undefined,
-    timelineHeight:
-      typeof value.timelineHeight === 'number' && Number.isFinite(value.timelineHeight)
-        ? value.timelineHeight
+    timelinePinned:
+      typeof value.timelinePinned === 'boolean' ? value.timelinePinned : undefined,
+    quotaPillVisible:
+      typeof value.quotaPillVisible === 'boolean' ? value.quotaPillVisible : undefined,
+    slashTriggerEnabled:
+      typeof value.slashTriggerEnabled === 'boolean' ? value.slashTriggerEnabled : undefined,
+    hoverActionsEnabled:
+      typeof value.hoverActionsEnabled === 'boolean' ? value.hoverActionsEnabled : undefined,
+    themeMode:
+      value.themeMode === 'auto' || value.themeMode === 'light' || value.themeMode === 'dark'
+        ? normalizeThemeMode(value.themeMode)
         : undefined,
-    collapsedFolderIds: stringArray(value.collapsedFolderIds, 160),
   };
 }
 
@@ -223,53 +196,21 @@ function hasSuspiciousTranscriptField(value: unknown, path = ''): string | null 
   return null;
 }
 
-async function readSettings(): Promise<ChatGPTSyncSettings> {
-  const result = await browser.storage.local.get([
-    CHATGPT_TIMELINE_VISIBLE_STORAGE_KEY,
-    CHATGPT_TIMELINE_WIDTH_STORAGE_KEY,
-    CHATGPT_TIMELINE_HEIGHT_STORAGE_KEY,
-    CHATGPT_FOLDERS_PANEL_COLLAPSED_STORAGE_KEY,
-  ]);
-  const timelineVisible = result[CHATGPT_TIMELINE_VISIBLE_STORAGE_KEY];
-  const timelineWidth = result[CHATGPT_TIMELINE_WIDTH_STORAGE_KEY];
-  const timelineHeight = result[CHATGPT_TIMELINE_HEIGHT_STORAGE_KEY];
-  const collapsedFolderIds = result[CHATGPT_FOLDERS_PANEL_COLLAPSED_STORAGE_KEY];
-
-  return {
-    timelineVisible: typeof timelineVisible === 'boolean' ? timelineVisible : undefined,
-    timelineWidth: typeof timelineWidth === 'number' ? timelineWidth : undefined,
-    timelineHeight: typeof timelineHeight === 'number' ? timelineHeight : undefined,
-    collapsedFolderIds: stringArray(collapsedFolderIds, 160),
-  };
-}
-
-async function writeSettings(settings: ChatGPTSyncSettings): Promise<void> {
-  const update: Record<string, unknown> = {};
-  if (typeof settings.timelineVisible === 'boolean') {
-    update[CHATGPT_TIMELINE_VISIBLE_STORAGE_KEY] = settings.timelineVisible;
-  }
-  if (typeof settings.timelineWidth === 'number') {
-    update[CHATGPT_TIMELINE_WIDTH_STORAGE_KEY] = settings.timelineWidth;
-  }
-  if (typeof settings.timelineHeight === 'number') {
-    update[CHATGPT_TIMELINE_HEIGHT_STORAGE_KEY] = settings.timelineHeight;
-  }
-  if (Array.isArray(settings.collapsedFolderIds)) {
-    update[CHATGPT_FOLDERS_PANEL_COLLAPSED_STORAGE_KEY] = settings.collapsedFolderIds;
-  }
-  if (Object.keys(update).length > 0) await browser.storage.local.set(update);
-}
-
 function sanitizePayload(payload: ChatGPTSyncPayload): ChatGPTSyncPayload {
+  const rawPrompts = Array.isArray(payload.data.prompts) ? payload.data.prompts : [];
+  const rawStarred = Array.isArray(payload.data.starredMessages)
+    ? payload.data.starredMessages
+    : [];
+
   return {
     schemaVersion: payload.schemaVersion,
     exportedAt: payload.exportedAt,
     source: CHATGPT_SYNC_SOURCE,
     data: {
-      prompts: payload.data.prompts.map(sanitizePrompt).filter(isPresent),
-      folders: payload.data.folders.map(sanitizeFolder).filter(isPresent),
-      conversations: payload.data.conversations.map(sanitizeConversation).filter(isPresent),
-      starredMessages: payload.data.starredMessages.map(sanitizeStarredMessage).filter(isPresent),
+      prompts: rawPrompts.map(sanitizePrompt).filter(isPresent),
+      folders: [],
+      conversations: [],
+      starredMessages: rawStarred.map(sanitizeStarredMessage).filter(isPresent),
       settings: sanitizeSettings(payload.data.settings),
       timeMetadata: {},
     },
@@ -293,12 +234,10 @@ export function validateChatGPTSyncPayload(payload: unknown): payload is ChatGPT
 }
 
 export async function exportChatGPTSyncPayload(): Promise<ChatGPTSyncPayload> {
-  const [prompts, folders, conversations, starredMessages, settings] = await Promise.all([
+  const [prompts, starredMessages, settings] = await Promise.all([
     listChatGPTPrompts(),
-    listChatGPTFolders(),
-    listChatGPTConversations(),
     listChatGPTStarredMessages(),
-    readSettings(),
+    getChatGPTSettings(),
   ]);
 
   return {
@@ -307,13 +246,21 @@ export async function exportChatGPTSyncPayload(): Promise<ChatGPTSyncPayload> {
     source: CHATGPT_SYNC_SOURCE,
     data: {
       prompts,
-      folders,
-      conversations,
+      folders: [],
+      conversations: [],
       starredMessages: starredMessages.map((message) => ({
         ...message,
         snippet: truncateSnippet(message.snippet),
       })),
-      settings,
+      settings: {
+        timelineVisible: settings.timelineVisible,
+        timelineWidth: settings.timelineWidth,
+        timelinePinned: settings.timelinePinned,
+        quotaPillVisible: settings.quotaPillVisible,
+        slashTriggerEnabled: settings.slashTriggerEnabled,
+        hoverActionsEnabled: settings.hoverActionsEnabled,
+        themeMode: settings.themeMode,
+      },
       timeMetadata: {},
     },
   };
@@ -335,32 +282,15 @@ export async function importChatGPTSyncPayload(
   const mode = options.mode;
   const backupKey = mode === 'overwrite' ? await createLocalBackup() : undefined;
 
-  const [localPrompts, localFolders, localConversations, localStarredMessages, localSettings] =
-    await Promise.all([
-      listChatGPTPrompts(),
-      listChatGPTFolders(),
-      listChatGPTConversations(),
-      listChatGPTStarredMessages(),
-      readSettings(),
-    ]);
+  const [localPrompts, localStarredMessages] = await Promise.all([
+    listChatGPTPrompts(),
+    listChatGPTStarredMessages(),
+  ]);
 
   const nextPrompts =
     mode === 'overwrite'
       ? sanitized.data.prompts
       : mergeById(localPrompts, sanitized.data.prompts, (item) => item.id, (item) => item.updatedAt);
-  const nextFolders =
-    mode === 'overwrite'
-      ? sanitized.data.folders
-      : mergeById(localFolders, sanitized.data.folders, (item) => item.id, (item) => item.updatedAt);
-  const nextConversations =
-    mode === 'overwrite'
-      ? sanitized.data.conversations
-      : mergeById(
-          localConversations,
-          sanitized.data.conversations,
-          (item) => item.conversationId,
-          (item) => item.updatedAt,
-        );
   const nextStarredMessages =
     mode === 'overwrite'
       ? sanitized.data.starredMessages
@@ -370,19 +300,14 @@ export async function importChatGPTSyncPayload(
           (item) => item.id,
           (item) => item.updatedAt,
         );
-  const nextSettings =
-    mode === 'overwrite'
-      ? sanitized.data.settings
-      : { ...localSettings, ...sanitized.data.settings };
 
   await browser.storage.local.set({
     [CHATGPT_PROMPT_VAULT_STORAGE_KEY]: nextPrompts,
-    [CHATGPT_FOLDERS_STORAGE_KEY]: nextFolders,
-    [CHATGPT_CONVERSATIONS_STORAGE_KEY]: nextConversations,
     [CHATGPT_STARRED_MESSAGES_STORAGE_KEY]: nextStarredMessages,
     [CHATGPT_SCHEMA_VERSION_STORAGE_KEY]: sanitized.schemaVersion,
   });
-  await writeSettings(nextSettings);
+
+  await updateChatGPTSettings(sanitized.data.settings);
 
   return {
     ok: true,
@@ -390,8 +315,6 @@ export async function importChatGPTSyncPayload(
     backupKey,
     restoredCounts: {
       prompts: nextPrompts.length,
-      folders: nextFolders.length,
-      conversations: nextConversations.length,
       starredMessages: nextStarredMessages.length,
     },
   };

@@ -311,6 +311,9 @@
   "optionsPageSubtitle": {
     "message": "Extension Options"
   },
+  "paletteOpenHint": {
+    "message": "Open Prompts & Starred palette (Alt+K)"
+  },
   "pvContentPlaceholder": {
     "message": "Prompt content"
   },
@@ -380,6 +383,21 @@
   "pvTitlePlaceholder": {
     "message": "Prompt title"
   },
+  "quotaCredits": {
+    "message": "Credits"
+  },
+  "quotaLimitReached": {
+    "message": "Current model usage limit reached. Please wait for reset."
+  },
+  "quotaNoOfficialYet": {
+    "message": "Open ChatGPT and send a message or click Refresh to fetch remaining quota."
+  },
+  "quotaTitle": {
+    "message": "Remaining Quota"
+  },
+  "quotaUnlimited": {
+    "message": "Unlimited"
+  },
   "refresh": {
     "message": "Refresh"
   },
@@ -441,7 +459,7 @@
     "message": "Removed from starred."
   },
   "starredSubtitle": {
-    "message": "Only stores user message snippets and locator metadata."
+    "message": "Save snippets and pinpoint locators for both your questions and AI answers."
   },
   "syncAuthCacheCleared": {
     "message": "Authorization cache cleared. The next upload or download will reauthorize."
@@ -489,7 +507,7 @@
     "message": "ChatGPT Ether local data overwritten from cloud."
   },
   "syncPrivacyNote": {
-    "message": "Only syncs prompts, folders, conversation index, notes, starred message metadata, and settings. Full chat content is not synced."
+    "message": "Only syncs prompts, starred message metadata, and settings. Full chat content is not synced."
   },
   "syncRecentError": {
     "message": "Recent error"

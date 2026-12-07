@@ -4,6 +4,8 @@ import type { ChatGPTPromptVaultExport, ChatGPTPromptVaultItem } from '@/core/ty
 
 export const CHATGPT_PROMPT_VAULT_STORAGE_KEY = 'chatgptEther.prompts';
 
+const PROMPT_VARIABLE_PATTERN = /\{\{\s*([^{}\n]{1,40}?)\s*\}\}/g;
+
 type PromptInput = {
   id?: string;
   title: string;
@@ -50,6 +52,14 @@ function sanitizePrompt(
   const timestamp = now();
   const createdAt = typeof value.createdAt === 'number' ? value.createdAt : timestamp;
   const updatedAt = typeof value.updatedAt === 'number' ? value.updatedAt : timestamp;
+  const usageCount =
+    typeof value.usageCount === 'number' && Number.isFinite(value.usageCount) && value.usageCount > 0
+      ? Math.round(value.usageCount)
+      : undefined;
+  const lastUsedAt =
+    typeof value.lastUsedAt === 'number' && Number.isFinite(value.lastUsedAt) && value.lastUsedAt > 0
+      ? value.lastUsedAt
+      : undefined;
 
   return {
     id:
@@ -61,6 +71,8 @@ function sanitizePrompt(
     content: String(value.content || ''),
     tags: normalizeTags(value.tags),
     favorite: Boolean(value.favorite),
+    usageCount,
+    lastUsedAt,
     createdAt,
     updatedAt,
   };
@@ -69,18 +81,43 @@ function sanitizePrompt(
 function sortPrompts(prompts: ChatGPTPromptVaultItem[]): ChatGPTPromptVaultItem[] {
   return [...prompts].sort((left, right) => {
     if (left.favorite !== right.favorite) return left.favorite ? -1 : 1;
-    return right.updatedAt - left.updatedAt;
+    const leftRecency = Math.max(left.lastUsedAt ?? 0, left.updatedAt);
+    const rightRecency = Math.max(right.lastUsedAt ?? 0, right.updatedAt);
+    return rightRecency - leftRecency;
+  });
+}
+
+export function extractPromptVariables(content: string): string[] {
+  const variables: string[] = [];
+  const seen = new Set<string>();
+  const text = String(content || '');
+
+  for (const match of text.matchAll(PROMPT_VARIABLE_PATTERN)) {
+    const name = match[1]?.trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    variables.push(name);
+  }
+
+  return variables;
+}
+
+export function interpolatePromptVariables(
+  content: string,
+  values: Record<string, string>,
+): string {
+  return String(content || '').replace(PROMPT_VARIABLE_PATTERN, (_full, rawName: string) => {
+    const key = rawName.trim();
+    return Object.prototype.hasOwnProperty.call(values, key) ? (values[key] ?? '') : '';
   });
 }
 
 export async function listChatGPTPrompts(): Promise<ChatGPTPromptVaultItem[]> {
   const result = await browser.storage.local.get([CHATGPT_PROMPT_VAULT_STORAGE_KEY]);
-  const currentRaw = result[CHATGPT_PROMPT_VAULT_STORAGE_KEY];
-  const raw = currentRaw;
+  const raw = result[CHATGPT_PROMPT_VAULT_STORAGE_KEY];
   if (!Array.isArray(raw)) return [];
 
-  const prompts = sortPrompts(raw.filter(isPromptLike).map((item) => sanitizePrompt(item)));
-  return prompts;
+  return sortPrompts(raw.filter(isPromptLike).map((item) => sanitizePrompt(item)));
 }
 
 export async function saveChatGPTPrompt(input: PromptInput): Promise<ChatGPTPromptVaultItem[]> {
@@ -93,6 +130,8 @@ export async function saveChatGPTPrompt(input: PromptInput): Promise<ChatGPTProm
     content: input.content,
     tags: normalizeTags(input.tags),
     favorite: input.favorite,
+    usageCount: existing?.usageCount,
+    lastUsedAt: existing?.lastUsedAt,
     createdAt: existing?.createdAt || timestamp,
     updatedAt: timestamp,
   };
@@ -100,8 +139,26 @@ export async function saveChatGPTPrompt(input: PromptInput): Promise<ChatGPTProm
     ? prompts.map((prompt) => (prompt.id === existing.id ? nextPrompt : prompt))
     : [nextPrompt, ...prompts];
 
-  await browser.storage.local.set({ [CHATGPT_PROMPT_VAULT_STORAGE_KEY]: sortPrompts(nextPrompts) });
-  return sortPrompts(nextPrompts);
+  const sorted = sortPrompts(nextPrompts);
+  await browser.storage.local.set({ [CHATGPT_PROMPT_VAULT_STORAGE_KEY]: sorted });
+  return sorted;
+}
+
+export async function markChatGPTPromptUsed(id: string): Promise<ChatGPTPromptVaultItem[]> {
+  const prompts = await listChatGPTPrompts();
+  const timestamp = now();
+  const nextPrompts = prompts.map((prompt) =>
+    prompt.id === id
+      ? {
+          ...prompt,
+          usageCount: (prompt.usageCount ?? 0) + 1,
+          lastUsedAt: timestamp,
+        }
+      : prompt,
+  );
+  const sorted = sortPrompts(nextPrompts);
+  await browser.storage.local.set({ [CHATGPT_PROMPT_VAULT_STORAGE_KEY]: sorted });
+  return sorted;
 }
 
 export async function deleteChatGPTPrompt(id: string): Promise<ChatGPTPromptVaultItem[]> {

@@ -7,7 +7,7 @@ export const uiTokens = {
     borderSubtle: 'border-border/60',
     text: 'text-foreground',
     textMuted: 'text-muted-foreground',
-    textStrong: 'text-[#3D365C] dark:text-[#F4F4F5]',
+    textStrong: 'text-foreground',
     action: 'bg-primary text-primary-foreground',
     actionSubtle: 'bg-secondary text-secondary-foreground',
     actionDanger: 'bg-destructive text-destructive-foreground',
@@ -16,7 +16,7 @@ export const uiTokens = {
     input: 'border-input bg-background text-foreground',
   },
   layout: {
-    popupWidth: 'w-[380px]',
+    popupWidth: 'w-[400px]',
     panelMaxHeight: 'max-h-[600px]',
     pagePadding: 'p-4',
     sectionGap: 'gap-3',
@@ -32,8 +32,8 @@ export const uiTokens = {
     floating: 'shadow-sm',
   },
   typography: {
-    title: 'text-[22px] font-semibold tracking-tight',
-    sectionTitle: 'text-[15px] font-semibold',
+    title: 'text-[18px] font-semibold tracking-tight',
+    sectionTitle: 'text-[14px] font-semibold',
     body: 'text-[13px]',
     caption: 'text-xs',
     mono: 'font-mono text-xs',

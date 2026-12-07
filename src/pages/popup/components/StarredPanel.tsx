@@ -1,34 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import browser from 'webextension-polyfill';
 
 import {
   listChatGPTStarredMessages,
   removeChatGPTStarredMessage,
+  setPendingChatGPTLocate,
 } from '@/core/services/ChatGPTStarredService';
 import type { ChatGPTStarredMessage } from '@/core/types/starred';
-import { ListView, Panel } from '@/ui/components';
-import { uiTokens } from '@/ui/tokens';
 import { cn } from '@/lib/utils';
+import { ListView, TextField } from '@/ui/components';
+import { uiTokens } from '@/ui/tokens';
 
 import { useLanguage } from '../../../contexts/LanguageContext';
 
-type StarredPanelProps = {
-  onBack: () => void;
-};
-
 function formatTime(timestamp: number): string {
   if (!timestamp) return '-';
-  return new Date(timestamp).toLocaleString();
+  return new Date(timestamp).toLocaleString(undefined, {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function isSameConversation(url: string | undefined, conversationId: string): boolean {
   return Boolean(url?.startsWith('https://chatgpt.com/')) && Boolean(url?.includes(`/c/${conversationId}`));
 }
 
-export function StarredPanel({ onBack }: StarredPanelProps) {
-  const { t } = useLanguage();
+export function StarredPanel() {
+  const { language, t } = useLanguage();
   const [messages, setMessages] = useState<ChatGPTStarredMessage[]>([]);
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'assistant' | 'user'>('all');
   const [status, setStatus] = useState<string | null>(null);
   const [messageStatuses, setMessageStatuses] = useState<Record<string, string>>({});
 
@@ -36,13 +40,20 @@ export function StarredPanel({ onBack }: StarredPanelProps) {
     setMessageStatuses((prev) => ({ ...prev, [messageId]: nextStatus }));
   };
 
-  const reload = async () => {
-    setMessages(await listChatGPTStarredMessages());
-  };
-
   useEffect(() => {
-    reload().catch(() => setStatus(t('starredLoadFailed')));
+    listChatGPTStarredMessages()
+      .then(setMessages)
+      .catch(() => setStatus(t('starredLoadFailed')));
   }, [t]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return messages.filter((item) => {
+      if (roleFilter !== 'all' && item.role !== roleFilter) return false;
+      if (!q) return true;
+      return `${item.conversationTitle} ${item.snippet}`.toLowerCase().includes(q);
+    });
+  }, [messages, query, roleFilter]);
 
   const handleRemove = async (id: string) => {
     try {
@@ -51,48 +62,6 @@ export function StarredPanel({ onBack }: StarredPanelProps) {
     } catch {
       setStatus(t('starredRemoveFailed'));
     }
-  };
-
-  const buildLocatePayload = (message: ChatGPTStarredMessage) => ({
-    conversationId: message.conversationId,
-    turnId: message.turnId,
-    messageId: message.messageId,
-    messageAnchor: message.messageAnchor,
-    snippet: message.snippet,
-    fingerprint: message.fingerprint,
-  });
-
-  const waitForTabComplete = async (tabId: number): Promise<void> => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const tab = await browser.tabs.get(tabId);
-      if (tab.status === 'complete') return;
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-    }
-  };
-
-  const locateMessageWithRetries = async (
-    tabId: number,
-    message: ChatGPTStarredMessage,
-  ): Promise<{ located: boolean; error?: string }> => {
-    const payload = buildLocatePayload(message);
-    let lastError = '';
-
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      try {
-        const response = (await browser.tabs.sendMessage(tabId, {
-          type: 'gv.chatgpt.timeline.scroll',
-          payload,
-        })) as { ok?: boolean; scrolled?: boolean; error?: string } | undefined;
-
-        if (response?.ok && response.scrolled) return { located: true };
-        if (response?.error) lastError = response.error;
-      } catch {
-        // Content script may not be ready immediately after ChatGPT navigation.
-      }
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-    }
-
-    return { located: false, error: lastError || t('starredLocateFailed') };
   };
 
   const handleOpen = async (message: ChatGPTStarredMessage) => {
@@ -106,40 +75,106 @@ export function StarredPanel({ onBack }: StarredPanelProps) {
 
       if (isSameConversation(tab.url, message.conversationId)) {
         setMessageStatus(message.id, t('starredLocating'));
-        const result = await locateMessageWithRetries(tab.id, message);
-        setMessageStatus(message.id, result.located ? t('starredLocated') : result.error || t('starredLocateFailed'));
+        const response = (await browser.tabs.sendMessage(tab.id, {
+          type: 'gv.chatgpt.timeline.scroll',
+          payload: {
+            conversationId: message.conversationId,
+            role: message.role,
+            turnId: message.turnId,
+            messageId: message.messageId,
+            messageAnchor: message.messageAnchor,
+            snippet: message.snippet,
+            fingerprint: message.fingerprint,
+          },
+        })) as { ok?: boolean; scrolled?: boolean; error?: string } | undefined;
+
+        setMessageStatus(
+          message.id,
+          response?.ok && response.scrolled
+            ? t('starredLocated')
+            : response?.error || t('starredLocateFailed'),
+        );
         return;
       }
 
+      // Persist pending locate target so the target ChatGPT tab auto-scrolls even after Popup closes
+      await setPendingChatGPTLocate({
+        conversationId: message.conversationId,
+        url: message.url,
+        role: message.role,
+        turnId: message.turnId,
+        messageId: message.messageId,
+        messageAnchor: message.messageAnchor,
+        snippet: message.snippet,
+        fingerprint: message.fingerprint,
+      });
+
       setMessageStatus(message.id, t('starredOpeningConversation'));
       await browser.tabs.update(tab.id, { url: message.url });
-      await waitForTabComplete(tab.id);
-      setMessageStatus(message.id, t('starredLocating'));
-      const result = await locateMessageWithRetries(tab.id, message);
-      setMessageStatus(
-        message.id,
-        result.located ? t('starredLocated') : t('starredOpenedButLocateFailed'),
-      );
     } catch {
       setMessageStatus(message.id, t('starredJumpFailed'));
     }
   };
 
   return (
-    <Panel
-      title={t('cgEntryStarred')}
-      subtitle={t('starredSubtitle')}
-      onBack={onBack}
-      backLabel={t('back')}
-    >
-      {status && <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>{status}</p>}
+    <div className="space-y-3">
+      <TextField
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={
+          language === 'zh' ? '搜索收藏的 AI 回答或提问...' : 'Search starred answers or questions...'
+        }
+      />
+
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
+        {(
+          [
+            ['all', language === 'zh' ? '全部' : 'All'],
+            ['assistant', language === 'zh' ? 'AI 回答' : 'AI Answers'],
+            ['user', language === 'zh' ? '我的提问' : 'My Questions'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setRoleFilter(key)}
+            className={cn(
+              'h-7 rounded-md text-xs font-medium transition-colors',
+              roleFilter === key
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {status && (
+        <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>{status}</p>
+      )}
+
       <ListView
         emptyText={t('starredEmpty')}
-        items={messages.map((message) => ({
+        items={filtered.map((message) => ({
           id: message.id,
-          title: message.conversationTitle,
-          subtitle: message.snippet || '-',
-          meta: t('starredCreatedAt').replace('{time}', formatTime(message.createdAt)),
+          title: (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={cn(
+                  'inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold',
+                  message.role === 'assistant'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-secondary text-foreground',
+                )}
+              >
+                {message.role === 'assistant' ? 'AI' : language === 'zh' ? '我' : 'You'}
+              </span>
+              <span className="truncate">{message.conversationTitle}</span>
+            </span>
+          ),
+          subtitle: <span className="line-clamp-3">{message.snippet || '-'}</span>,
+          meta: formatTime(message.createdAt),
           body: messageStatuses[message.id] ? (
             <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>
               {messageStatuses[message.id]}
@@ -161,6 +196,6 @@ export function StarredPanel({ onBack }: StarredPanelProps) {
           ],
         }))}
       />
-    </Panel>
+    </div>
   );
 }

@@ -311,6 +311,9 @@
   "optionsPageSubtitle": {
     "message": "扩展选项"
   },
+  "paletteOpenHint": {
+    "message": "打开提示词与收藏面板 (Alt+K)"
+  },
   "pvContentPlaceholder": {
     "message": "提示词内容"
   },
@@ -380,6 +383,21 @@
   "pvTitlePlaceholder": {
     "message": "提示词标题"
   },
+  "quotaCredits": {
+    "message": "积分余额"
+  },
+  "quotaLimitReached": {
+    "message": "当前模型已达到额度上限，请稍后再试。"
+  },
+  "quotaNoOfficialYet": {
+    "message": "打开 ChatGPT 页面并发送消息或点击刷新即可获取剩余额度。"
+  },
+  "quotaTitle": {
+    "message": "剩余额度"
+  },
+  "quotaUnlimited": {
+    "message": "无限制"
+  },
   "refresh": {
     "message": "刷新"
   },
@@ -441,7 +459,7 @@
     "message": "已取消收藏。"
   },
   "starredSubtitle": {
-    "message": "只保存用户发言摘要和定位信息。"
+    "message": "支持收藏用户提问与 AI 回答摘要及精准定位。"
   },
   "syncAuthCacheCleared": {
     "message": "授权缓存已清除；下次上传或拉取时会重新授权。"
@@ -489,7 +507,7 @@
     "message": "ChatGPT以太 已用云端数据覆盖本地。"
   },
   "syncPrivacyNote": {
-    "message": "仅同步提示词、文件夹、对话索引、备注、收藏消息元数据和设置，不同步完整聊天正文。"
+    "message": "仅同步提示词、收藏消息元数据和设置，不同步完整聊天正文。"
   },
   "syncRecentError": {
     "message": "最近错误"

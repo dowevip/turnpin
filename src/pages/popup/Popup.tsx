@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
-import browser from 'webextension-polyfill';
+import { Settings as SettingsIcon } from 'lucide-react';
 
 import {
-  getChatGPTPageTimelineVisibility,
-  setChatGPTPageTimelineVisibility,
-} from '@/core/services/ChatGPTTimelineService';
+  DEFAULT_CHATGPT_SETTINGS,
+  getChatGPTSettings,
+  subscribeChatGPTSettings,
+  updateChatGPTSettings,
+  type ChatGPTExtensionSettings,
+} from '@/core/services/ChatGPTSettingsService';
 import { cn } from '@/lib/utils';
-import { ListView, PageSection, Panel } from '@/ui/components';
 import { uiTokens } from '@/ui/tokens';
 
 import { DarkModeToggle } from '../../components/DarkModeToggle';
@@ -15,118 +17,16 @@ import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 import { Button } from '../../components/ui/button';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { CloudSyncSettings } from './components/CloudSyncSettings';
-import { DiagnosticsPanel } from './components/DiagnosticsPanel';
-import { FoldersPanel } from './components/FoldersPanel';
 import { PromptVaultPanel } from './components/PromptVaultPanel';
+import { QuotaOverviewCard } from './components/QuotaOverviewCard';
 import { StarredPanel } from './components/StarredPanel';
 
-type ChatGPTPageStatus = {
-  isChatGPTPage: boolean;
-  conversationId: string | null;
-  conversationTitle: string | null;
-  userMessageCount: number;
-  assistantMessageCount: number;
-  totalMessageCount: number;
-};
-
-type ChatGPTDashboardState = {
-  loading: boolean;
-  checked: boolean;
-  status: ChatGPTPageStatus | null;
-  error: string | null;
-};
-
-type PopupPanel = 'dashboard' | 'promptVault' | 'folders' | 'starred' | 'sync' | 'diagnostics';
-
-const EMPTY_CHATGPT_DASHBOARD_STATE: ChatGPTDashboardState = {
-  loading: false,
-  checked: false,
-  status: null,
-  error: null,
-};
-
-const PANEL_QUERY_MAP: Record<string, PopupPanel> = {
-  promptVault: 'promptVault',
-  folders: 'folders',
-  starred: 'starred',
-  sync: 'sync',
-  diagnostics: 'diagnostics',
-};
+type PopupTab = 'prompts' | 'starred' | 'settings';
 
 export function Popup() {
   const { t, language, setLanguage } = useLanguage();
-  const [activePanel, setActivePanel] = useState<PopupPanel>(() => {
-    const panel = new URLSearchParams(window.location.search).get('panel') ?? '';
-    return PANEL_QUERY_MAP[panel] ?? 'dashboard';
-  });
-  const [chatgptDashboard, setChatgptDashboard] = useState<ChatGPTDashboardState>(
-    EMPTY_CHATGPT_DASHBOARD_STATE,
-  );
-  const [pageTimelineVisible, setPageTimelineVisible] = useState(true);
-  const [pageTimelineMessage, setPageTimelineMessage] = useState<string | null>(null);
-
-  const chatgptStatus = chatgptDashboard.status;
-
-  const refreshChatGPTDashboard = useCallback(async () => {
-    setChatgptDashboard((prev) => ({ ...prev, loading: true, error: null }));
-    try {
-      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      const tabId = tabs[0]?.id;
-
-      if (!tabId) {
-        setChatgptDashboard({
-          loading: false,
-          checked: true,
-          status: null,
-          error: t('cgStatusNotChatGPT'),
-        });
-        return;
-      }
-
-      const response = (await browser.tabs.sendMessage(tabId, {
-        type: 'gv.chatgpt.getStatus',
-      })) as { ok?: boolean; data?: ChatGPTPageStatus } | undefined;
-
-      setChatgptDashboard({
-        loading: false,
-        checked: true,
-        status: response?.ok && response.data?.isChatGPTPage ? response.data : null,
-        error: null,
-      });
-    } catch {
-      setChatgptDashboard({
-        loading: false,
-        checked: true,
-        status: null,
-        error: null,
-      });
-    }
-  }, [t]);
-
-  const refreshPageTimelineVisibility = useCallback(async () => {
-    try {
-      const visibility = await getChatGPTPageTimelineVisibility();
-      setPageTimelineVisible(visibility.visible);
-      setPageTimelineMessage(visibility.isChatGPTPage ? null : t('cgStatusNotChatGPT'));
-    } catch {
-      setPageTimelineMessage(t('cgStatusNotChatGPT'));
-    }
-  }, [t]);
-
-  const handleTogglePageTimeline = useCallback(async () => {
-    if (!chatgptStatus?.isChatGPTPage) {
-      setPageTimelineMessage(t('cgStatusNotChatGPT'));
-      return;
-    }
-
-    try {
-      const next = await setChatGPTPageTimelineVisibility(!pageTimelineVisible);
-      setPageTimelineVisible(next.visible);
-      setPageTimelineMessage(next.isChatGPTPage ? null : t('cgStatusNotChatGPT'));
-    } catch {
-      setPageTimelineMessage(t('cgTimelineToggleFailed'));
-    }
-  }, [chatgptStatus?.isChatGPTPage, pageTimelineVisible, t]);
+  const [activeTab, setActiveTab] = useState<PopupTab>('prompts');
+  const [settings, setSettings] = useState<ChatGPTExtensionSettings>(DEFAULT_CHATGPT_SETTINGS);
 
   useEffect(() => {
     if (language !== 'zh' && language !== 'en') {
@@ -135,180 +35,120 @@ export function Popup() {
   }, [language, setLanguage]);
 
   useEffect(() => {
-    void refreshChatGPTDashboard();
-    void refreshPageTimelineVisibility();
-  }, [refreshChatGPTDashboard, refreshPageTimelineVisibility]);
+    void getChatGPTSettings().then(setSettings);
+    return subscribeChatGPTSettings(setSettings);
+  }, []);
 
-  const dashboardEntryActions = useMemo(
-    () => [
-      {
-        id: 'promptVault',
-        label: t('cgEntryPromptVault'),
-        disabled: false,
-        onClick: () => setActivePanel('promptVault'),
-      },
-      {
-        id: 'folders',
-        label: t('cgEntryFolders'),
-        disabled: false,
-        onClick: () => setActivePanel('folders'),
-      },
-      {
-        id: 'timeline',
-        label: pageTimelineVisible ? t('cgHidePageTimeline') : t('cgShowPageTimeline'),
-        disabled: !chatgptStatus?.isChatGPTPage,
-        onClick: () => void handleTogglePageTimeline(),
-      },
-      {
-        id: 'starred',
-        label: t('cgEntryStarred'),
-        disabled: false,
-        onClick: () => setActivePanel('starred'),
-      },
-      {
-        id: 'sync',
-        label: t('cgEntrySync'),
-        disabled: false,
-        onClick: () => setActivePanel('sync'),
-      },
-      {
-        id: 'diagnostics',
-        label: t('cgEntryDiagnostics'),
-        disabled: false,
-        onClick: () => setActivePanel('diagnostics'),
-      },
-    ],
-    [chatgptStatus?.isChatGPTPage, handleTogglePageTimeline, pageTimelineVisible, t],
-  );
-
-  if (activePanel === 'promptVault') {
-    return <PromptVaultPanel onBack={() => setActivePanel('dashboard')} />;
-  }
-
-  if (activePanel === 'folders') {
-    return (
-      <FoldersPanel currentStatus={chatgptStatus} onBack={() => setActivePanel('dashboard')} />
-    );
-  }
-
-  if (activePanel === 'starred') {
-    return <StarredPanel onBack={() => setActivePanel('dashboard')} />;
-  }
-
-  if (activePanel === 'sync') {
-    return <CloudSyncSettings chatgptOnly onBack={() => setActivePanel('dashboard')} />;
-  }
-
-  if (activePanel === 'diagnostics') {
-    return <DiagnosticsPanel onBack={() => setActivePanel('dashboard')} />;
-  }
+  const toggleSetting = (
+    key: 'timelineVisible' | 'quotaPillVisible' | 'slashTriggerEnabled' | 'hoverActionsEnabled',
+  ) => {
+    void updateChatGPTSettings({ [key]: !settings[key] });
+  };
 
   return (
-    <Panel
-      title={t('extName')}
-      headerAccessory={
-        <div className="flex items-center gap-1">
+    <div className={cn(uiTokens.color.app, uiTokens.layout.popupWidth, 'flex max-h-[600px] flex-col overflow-hidden')}>
+      {/* Compact Header */}
+      <header className="flex items-center justify-between border-b border-border/70 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <h1 className="text-[15px] font-semibold tracking-tight">{t('extName')}</h1>
+          <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            v2
+          </span>
+        </div>
+        <div className="flex items-center gap-0.5">
           <LanguageSwitcher />
           <DarkModeToggle />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title={t('optionsPageSubtitle')}
+            onClick={() => void chrome.runtime?.openOptionsPage?.()}
+          >
+            <SettingsIcon className="h-4 w-4" />
+          </Button>
         </div>
-      }
-    >
-      <PageSection
-        title={t('cgHomeTitle')}
-        actions={[
-          {
-            id: 'refresh',
-            label: t('cgRefreshCurrentConversation'),
-            tone: 'primary',
-            disabled: chatgptDashboard.loading,
-            onClick: () => void refreshChatGPTDashboard(),
-          },
-        ]}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold">{t('cgCurrentPageStatus')}</p>
-            <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>
-              {chatgptDashboard.loading
-                ? t('cgReadingCurrentTab')
-                : chatgptStatus?.isChatGPTPage
-                  ? t('cgStatusRecognized')
-                  : t('cgStatusNotChatGPT')}
-            </p>
-          </div>
-        </div>
+      </header>
 
-        {chatgptDashboard.error && (
-          <p className={cn(uiTokens.color.textDanger, uiTokens.typography.caption)}>
-            {chatgptDashboard.error}
-          </p>
-        )}
+      {/* Scrollable Body */}
+      <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
+        <QuotaOverviewCard />
 
-        <ListView
-          variant="divided"
-          emptyText="-"
-          items={[
-            {
-              id: 'is-chatgpt',
-              title: <span className={uiTokens.color.textMuted}>{t('cgIsChatGPTPage')}</span>,
-              meta: chatgptStatus?.isChatGPTPage ? t('yes') : t('no'),
-            },
-            {
-              id: 'conversation-id',
-              title: <span className={uiTokens.color.textMuted}>{t('cgConversationId')}</span>,
-              meta: (
-                <span className={cn('max-w-[180px] truncate', uiTokens.typography.mono)}>
-                  {chatgptStatus?.conversationId || '-'}
-                </span>
-              ),
-            },
-            {
-              id: 'conversation-title',
-              title: <span className={uiTokens.color.textMuted}>{t('cgConversationTitle')}</span>,
-              meta: chatgptStatus?.conversationTitle || '-',
-            },
-            {
-              id: 'user-count',
-              title: <span className={uiTokens.color.textMuted}>{t('cgUserMessageCount')}</span>,
-              meta: chatgptStatus?.userMessageCount ?? '-',
-            },
-            {
-              id: 'assistant-count',
-              title: (
-                <span className={uiTokens.color.textMuted}>{t('cgAssistantMessageCount')}</span>
-              ),
-              meta: chatgptStatus?.assistantMessageCount ?? '-',
-            },
-            {
-              id: 'total-count',
-              title: <span className={uiTokens.color.textMuted}>{t('cgTotalMessageCount')}</span>,
-              meta: chatgptStatus?.totalMessageCount ?? '-',
-            },
-          ]}
-        />
-
-        <div className="grid grid-cols-2 gap-2">
-          {dashboardEntryActions.map((action) => (
-            <Button
-              key={action.id}
+        {/* 3-Tab Segmented Switcher */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1">
+          {(
+            [
+              ['prompts', t('cgEntryPromptVault')],
+              ['starred', t('cgEntryStarred')],
+              ['settings', language === 'zh' ? '设置与同步' : 'Settings'],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
               type="button"
-              variant="outline"
-              disabled={action.disabled}
-              onClick={action.onClick}
-              className="h-9 justify-center px-3 text-[13px]"
+              onClick={() => setActiveTab(tabKey)}
+              className={cn(
+                'h-8 rounded-lg text-xs font-semibold transition-colors',
+                activeTab === tabKey
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
-              {action.label}
-            </Button>
+              {label}
+            </button>
           ))}
         </div>
 
-        {pageTimelineMessage && (
-          <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>
-            {pageTimelineMessage}
-          </p>
+        {activeTab === 'prompts' && <PromptVaultPanel embedded />}
+
+        {activeTab === 'starred' && <StarredPanel />}
+
+        {activeTab === 'settings' && (
+          <div className="space-y-3">
+            <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+              <p className="text-[13px] font-semibold">
+                {language === 'zh' ? '页面内功能开关' : 'In-page Features'}
+              </p>
+              {(
+                [
+                  [
+                    'timelineVisible',
+                    language === 'zh' ? '右侧时间轴与对话内搜索' : 'Right-edge timeline & search',
+                  ],
+                  [
+                    'quotaPillVisible',
+                    language === 'zh' ? '顶部剩余额度与提示词胶囊' : 'Top quota & prompt pill',
+                  ],
+                  [
+                    'slashTriggerEnabled',
+                    language === 'zh' ? '输入框 / 与 // 快捷提示词' : 'Composer / and // prompt trigger',
+                  ],
+                  [
+                    'hoverActionsEnabled',
+                    language === 'zh' ? '消息悬浮「收藏 / 存提示词」' : 'Message hover Star / Save button',
+                  ],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex cursor-pointer items-center justify-between gap-2 py-1 text-xs"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={settings[key]}
+                    onChange={() => toggleSetting(key)}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <CloudSyncSettings embedded />
+          </div>
         )}
-      </PageSection>
-    </Panel>
+      </div>
+    </div>
   );
 }
 

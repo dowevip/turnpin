@@ -5,19 +5,24 @@ import browser from 'webextension-polyfill';
 import {
   buildChatGPTPromptExport,
   deleteChatGPTPrompt,
+  extractPromptVariables,
   importChatGPTPromptsFromJson,
+  interpolatePromptVariables,
   listChatGPTPrompts,
+  markChatGPTPromptUsed,
   saveChatGPTPrompt,
 } from '@/core/services/ChatGPTPromptVaultService';
 import type { ChatGPTPromptVaultItem } from '@/core/types/prompt';
 import { cn } from '@/lib/utils';
-import { ActionBar, ListView, PageSection, Panel, TextAreaField, TextField } from '@/ui/components';
+import { ActionBar, ListView, TextAreaField, TextField } from '@/ui/components';
 import { uiTokens } from '@/ui/tokens';
 
+import { Button } from '../../../components/ui/button';
 import { useLanguage } from '../../../contexts/LanguageContext';
 
 type PromptVaultPanelProps = {
-  onBack: () => void;
+  embedded?: boolean;
+  mode?: 'quick-access' | 'manage';
 };
 
 type DraftState = {
@@ -66,24 +71,15 @@ function matchesQuery(prompt: ChatGPTPromptVaultItem, query: string): boolean {
     .includes(normalized);
 }
 
-type InsertPromptResponse = {
-  ok?: boolean;
-  method?: string;
-  message?: string;
-  error?: string;
-};
-
-type InsertPromptMessages = {
-  noCurrentTab: string;
-  notChatGPTPage: string;
-  contentScriptNoResponse: string;
-  invalidInsertResult: string;
-};
-
 async function insertPromptIntoActiveChatGPTTab(
   content: string,
-  messages: InsertPromptMessages,
-): Promise<InsertPromptResponse> {
+  messages: {
+    noCurrentTab: string;
+    notChatGPTPage: string;
+    contentScriptNoResponse: string;
+    invalidInsertResult: string;
+  },
+): Promise<void> {
   const tabs = await browser.tabs.query({ active: true, currentWindow: true });
   const activeTab = tabs[0];
   const tabId = activeTab?.id;
@@ -93,12 +89,12 @@ async function insertPromptIntoActiveChatGPTTab(
     throw new Error(messages.notChatGPTPage);
   }
 
-  let response: InsertPromptResponse | undefined;
+  let response: { ok?: boolean; error?: string } | undefined;
   try {
     response = (await browser.tabs.sendMessage(tabId, {
       type: 'gv.chatgpt.insertPrompt',
       payload: { content },
-    })) as InsertPromptResponse | undefined;
+    })) as { ok?: boolean; error?: string } | undefined;
   } catch {
     throw new Error(messages.contentScriptNoResponse);
   }
@@ -106,33 +102,43 @@ async function insertPromptIntoActiveChatGPTTab(
   if (!response?.ok) {
     throw new Error(response?.error || messages.invalidInsertResult);
   }
-
-  return response;
 }
 
-export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
-  const { t } = useLanguage();
+export function PromptVaultPanel({ embedded = true, mode = 'quick-access' }: PromptVaultPanelProps) {
+  const { language, t } = useLanguage();
   const [prompts, setPrompts] = useState<ChatGPTPromptVaultItem[]>([]);
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<DraftState>(EMPTY_DRAFT);
+  const [showEditor, setShowEditor] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [variableFill, setVariableFill] = useState<{
+    prompt: ChatGPTPromptVaultItem;
+    variables: string[];
+    values: Record<string, string>;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const managing = mode === 'manage';
 
   useEffect(() => {
     listChatGPTPrompts()
-      .then(setPrompts)
+      .then((items) => {
+        setPrompts(items);
+        if (items.length === 0 && !managing) setShowEditor(true);
+      })
       .catch(() => setMessage(t('pvLoadFailed')));
-  }, [t]);
+  }, [managing, t]);
 
   const filteredPrompts = useMemo(
     () => prompts.filter((prompt) => matchesQuery(prompt, query)),
     [prompts, query],
   );
+  const noSavedPrompts = language === 'zh' ? '还没有提示词。' : 'No saved prompts yet.';
 
   const resetDraft = () => {
     setDraft(EMPTY_DRAFT);
     setIsEditing(false);
+    setShowEditor(false);
   };
 
   const handleSave = async () => {
@@ -170,22 +176,32 @@ export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
     }
   };
 
-  const handleInsert = async (prompt: ChatGPTPromptVaultItem) => {
+  const doInsertText = async (promptId: string, finalContent: string) => {
     try {
-      const result = await insertPromptIntoActiveChatGPTTab(prompt.content, {
+      await insertPromptIntoActiveChatGPTTab(finalContent, {
         noCurrentTab: t('pvNoCurrentTab'),
         notChatGPTPage: t('pvNotChatGPTPage'),
         contentScriptNoResponse: t('pvContentScriptNoResponse'),
         invalidInsertResult: t('pvInvalidInsertResult'),
       });
-      setMessage(
-        result.method
-          ? t('pvInsertSuccessWithMethod').replace('{method}', result.method)
-          : t('pvInsertSuccess'),
-      );
+      const updated = await markChatGPTPromptUsed(promptId);
+      setPrompts(updated);
+      setVariableFill(null);
+      setMessage(t('pvInsertSuccess'));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t('pvInsertFailed'));
     }
+  };
+
+  const handleInsert = async (prompt: ChatGPTPromptVaultItem) => {
+    const vars = extractPromptVariables(prompt.content);
+    if (vars.length > 0) {
+      const values: Record<string, string> = {};
+      for (const v of vars) values[v] = '';
+      setVariableFill({ prompt, variables: vars, values });
+      return;
+    }
+    await doInsertText(prompt.id, prompt.content);
   };
 
   const handleExport = () => {
@@ -216,85 +232,121 @@ export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
   };
 
   return (
-    <Panel
-      title={t('cgEntryPromptVault')}
-      subtitle={t('extName')}
-      onBack={onBack}
-      backLabel={t('back')}
-    >
-      <PageSection title={isEditing ? t('pvEditPrompt') : t('pvNewPrompt')}>
-        <TextField
-          value={draft.title}
-          onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
-          placeholder={t('pvTitlePlaceholder')}
-        />
-        <TextAreaField
-          value={draft.content}
-          onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
-          placeholder={t('pvContentPlaceholder')}
-          rows={5}
-        />
-        <TextField
-          value={draft.tagsText}
-          onChange={(event) => setDraft((prev) => ({ ...prev, tagsText: event.target.value }))}
-          placeholder={t('pvTagsPlaceholder')}
-        />
-        <label className={cn('flex items-center gap-2', uiTokens.typography.body)}>
-          <input
-            type="checkbox"
-            checked={draft.favorite}
-            onChange={(event) => setDraft((prev) => ({ ...prev, favorite: event.target.checked }))}
+    <div className={cn('space-y-3', !embedded && 'p-1')}>
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <TextField
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('pvSearchPlaceholder')}
           />
-          {t('pvFavoritePinned')}
-        </label>
-        <ActionBar
-          actions={[
-            { id: 'save', label: t('save'), tone: 'primary', onClick: () => void handleSave() },
-            ...(isEditing
-              ? [
-                  {
-                    id: 'cancel',
-                    label: t('cancel'),
-                    tone: 'secondary' as const,
-                    onClick: resetDraft,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </PageSection>
-
-      <PageSection>
-        <TextField
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('pvSearchPlaceholder')}
-        />
-        <ActionBar
-          actions={[
-            { id: 'export', label: t('pvExportJson'), tone: 'secondary', onClick: handleExport },
-            {
-              id: 'import',
-              label: t('pvImportJson'),
-              tone: 'secondary',
-              onClick: () => fileInputRef.current?.click(),
-            },
-          ]}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(event) => void handleImportFile(event)}
-        />
-        {message && (
-          <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>{message}</p>
+        </div>
+        {(!managing || !showEditor) && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              if (showEditor && !isEditing) {
+                setShowEditor(false);
+              } else {
+                setDraft(EMPTY_DRAFT);
+                setIsEditing(false);
+                setShowEditor(true);
+              }
+            }}
+          >
+            {showEditor && !isEditing ? t('cancel') : `+ ${t('pvNewPrompt')}`}
+          </Button>
         )}
-      </PageSection>
+      </div>
+
+      {variableFill && (
+        <div className="space-y-2 rounded-xl border border-border bg-secondary/50 p-3">
+          <p className="text-xs font-semibold">
+            {language === 'zh' ? '填写变量' : 'Fill variables'} · {variableFill.prompt.title}
+          </p>
+          {variableFill.variables.map((varName, idx) => (
+            <TextField
+              key={varName}
+              autoFocus={idx === 0}
+              value={variableFill.values[varName] || ''}
+              onChange={(event) =>
+                setVariableFill((prev) =>
+                  prev
+                    ? { ...prev, values: { ...prev.values, [varName]: event.target.value } }
+                    : null,
+                )
+              }
+              placeholder={`{{${varName}}}`}
+            />
+          ))}
+          <ActionBar
+            actions={[
+              {
+                id: 'confirm',
+                label: t('insert'),
+                tone: 'primary',
+                onClick: () =>
+                  void doInsertText(
+                    variableFill.prompt.id,
+                    interpolatePromptVariables(variableFill.prompt.content, variableFill.values),
+                  ),
+              },
+              {
+                id: 'cancel',
+                label: t('cancel'),
+                tone: 'secondary',
+                onClick: () => setVariableFill(null),
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {showEditor && (
+        <div className="space-y-2 rounded-xl border border-border bg-secondary/40 p-3">
+          <p className="text-xs font-semibold">
+            {isEditing ? t('pvEditPrompt') : t('pvNewPrompt')}
+          </p>
+          <TextField
+            value={draft.title}
+            onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
+            placeholder={t('pvTitlePlaceholder')}
+          />
+          <TextAreaField
+            value={draft.content}
+            onChange={(event) => setDraft((prev) => ({ ...prev, content: event.target.value }))}
+            placeholder={t('pvContentPlaceholder')}
+            rows={4}
+          />
+          <TextField
+            value={draft.tagsText}
+            onChange={(event) => setDraft((prev) => ({ ...prev, tagsText: event.target.value }))}
+            placeholder={t('pvTagsPlaceholder')}
+          />
+          <label className={cn('flex items-center gap-2', uiTokens.typography.caption)}>
+            <input
+              type="checkbox"
+              checked={draft.favorite}
+              onChange={(event) => setDraft((prev) => ({ ...prev, favorite: event.target.checked }))}
+            />
+            {t('pvFavoritePinned')}
+          </label>
+          <ActionBar
+            actions={[
+              { id: 'save', label: t('save'), tone: 'primary', onClick: () => void handleSave() },
+              { id: 'cancel', label: t('cancel'), tone: 'secondary', onClick: resetDraft },
+            ]}
+          />
+        </div>
+      )}
+
+      {message && (
+        <p className={cn(uiTokens.color.textMuted, uiTokens.typography.caption)}>{message}</p>
+      )}
 
       <ListView
-        emptyText={t('pvNoMatches')}
+        emptyText={managing && prompts.length === 0 ? noSavedPrompts : t('pvNoMatches')}
         items={filteredPrompts.map((prompt) => ({
           id: prompt.id,
           title: `${prompt.favorite ? '★ ' : ''}${prompt.title}`,
@@ -317,11 +369,24 @@ export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
               </div>
             ) : null,
           actions: [
+            ...(!managing
+              ? [
+                  {
+                    id: 'insert',
+                    label: t('insert'),
+                    tone: 'primary' as const,
+                    onClick: () => void handleInsert(prompt),
+                  },
+                ]
+              : []),
             {
-              id: 'insert',
-              label: t('insert'),
-              tone: 'primary',
-              onClick: () => void handleInsert(prompt),
+              id: 'copy',
+              label: t('copy'),
+              tone: 'secondary',
+              onClick: () => {
+                void navigator.clipboard.writeText(prompt.content);
+                setMessage(language === 'zh' ? '已复制。' : 'Copied.');
+              },
             },
             {
               id: 'edit',
@@ -330,14 +395,8 @@ export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
               onClick: () => {
                 setDraft(toDraft(prompt));
                 setIsEditing(true);
+                setShowEditor(true);
               },
-            },
-            {
-              id: 'favorite',
-              label: prompt.favorite ? t('unfavorite') : t('favorite'),
-              tone: 'secondary',
-              onClick: () =>
-                void saveChatGPTPrompt({ ...prompt, favorite: !prompt.favorite }).then(setPrompts),
             },
             {
               id: 'delete',
@@ -348,6 +407,33 @@ export function PromptVaultPanel({ onBack }: PromptVaultPanelProps) {
           ],
         }))}
       />
-    </Panel>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+        <span className="text-[11px] text-muted-foreground">
+          {language === 'zh' ? '输入框敲 / 或按 Alt+K 速搜' : 'Type / in chat or press Alt+K'}
+        </span>
+        <div className="flex gap-1.5">
+          <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleExport}>
+            {t('pvExportJson')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {t('pvImportJson')}
+          </Button>
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(event) => void handleImportFile(event)}
+        />
+      </div>
+    </div>
   );
 }

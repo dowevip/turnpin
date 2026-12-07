@@ -1,23 +1,13 @@
 /**
  * Core module exports
- * Central barrel file for all core functionality
  */
 
-// Types
 export * from './types/common';
+export * from './types/prompt';
+export * from './types/quota';
+export * from './types/starred';
+export * from './types/sync';
 export * from './types/timeline';
 
-// Errors
-export * from './errors/AppError';
-
-// Services
-export * from './services/LoggerService';
-export * from './services/StorageService';
-export * from './services/DOMService';
-
-// Utils
+export * from './utils/extensionContext';
 export * from './utils/hash';
-export * from './utils/text';
-export * from './utils/array';
-export * from './utils/async';
-export * from './utils/concurrency';

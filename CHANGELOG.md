@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-07
+
+### Added
+
+- Rebuilt the in-page workspace with a searchable conversation timeline and a keyboard-first prompt and bookmark palette.
+- Added assistant-reply bookmarks, message hover actions, prompt variables, and draft-preserving prompt insertion.
+- Added a quota indicator and popup overview for available account windows, reset times, and local 3-, 5-, and 24-hour send counts.
+- Rebuilt the settings page with separate views for preferences, prompts, bookmarks, backup and sync, and usage limits.
+
+### Changed
+
+- Timeline and search use the current conversation response alongside live message elements. Jumping to an older message waits for ChatGPT to load earlier pages and keeps scrolling while history is loading.
+- Google Drive backups cover saved prompts, bookmarks, and supported preferences. Manual merge is available alongside optional automatic uploads after prompt or bookmark changes.
+- Retired the floating launcher, conversation folders and notes, diagnostics, and automatic time-context insertion. Existing prompts and bookmarks retain their storage keys.
+- Updated the project guides and privacy notices to describe authenticated requests to ChatGPT and the current backup scope.
+
+### Fixed
+
+- Added support for the current ChatGPT transcript and message identifiers, including exact message and paragraph highlighting.
+- The options page now loads the shared styles and supports light, dark, and automatic themes.
+
 ## 2026-06-27
 
 ### Added

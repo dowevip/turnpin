@@ -4,6 +4,8 @@ export type ChatGPTPromptVaultItem = {
   content: string;
   tags: string[];
   favorite: boolean;
+  usageCount?: number;
+  lastUsedAt?: number;
   createdAt: number;
   updatedAt: number;
 };

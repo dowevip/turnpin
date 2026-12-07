@@ -1,258 +1,54 @@
 # ChatGPT以太
 
-语言：[English](./README.md) | **中文**
+[English](./README.md) · **简体中文**
 
-![ChatGPT以太：你的 ChatGPT 增强工作台](./docs/assets/readme-hero-zh.png)
+ChatGPT以太是一款用于 ChatGPT 网页端的 Chrome 扩展。它为长对话提供可搜索的时间轴，让你用键盘调用常用提示词、收藏提问和回答，并查看当前账号的可用额度。
 
-ChatGPT以太是一款面向个人使用的 Chrome 扩展，用来增强 ChatGPT 网页端的对话管理能力。
-
-它不是聊天机器人，也不替代 ChatGPT。本扩展的目标是给 ChatGPT 增加一层轻量的个人工作台：管理提示词、整理对话、收藏关键消息、查看当前对话时间轴，并在需要时把这些元数据同步到你自己的 Google Drive。
-
-> 当前版本：`v1.0 beta`。这是公开 beta 版本，建议先用于个人工作流测试。
-
-## 快速入口
-
-- 官网：<https://chatgpt-ether.shuspace.cn>
-- 隐私政策：<https://chatgpt-ether.shuspace.cn/privacy.html>
-- 最新下载：<https://github.com/dowevip/chatgpt-ether/releases>
-- 源码仓库：<https://github.com/dowevip/chatgpt-ether>
-
-## 适合这些场景
-
-- 你经常使用 ChatGPT，需要一个本地提示词库或 Prompt Vault
-- 你想整理重要 ChatGPT 对话，而不是只依赖 ChatGPT 原生历史列表
-- 你希望在长对话里快速浏览时间轴、搜索当前对话并定位消息
-- 你想收藏关键回答或用户消息，之后快速回到对应上下文
-- 你希望把提示词、对话索引和收藏元数据同步到自己的 Google Drive，但不想同步完整聊天正文
+[官网](https://chatgpt-ether.shuspace.cn/) · [变更记录](./CHANGELOG.md) · [隐私说明](./PRIVACY.zh-CN.md) · [历史发布包](https://github.com/dowevip/chatgpt-ether/releases)
 
 ## 主要功能
 
-### 提示词库
+- **时间轴与对话搜索。** 在 ChatGPT 页面右侧点击时间轴条目，或先搜索关键词再跳转。旧消息还没渲染时，扩展会自动向上翻找，并等待 ChatGPT 分批加载历史消息。能匹配到具体正文段落时，会滚动到该段并高亮。
+- **键盘调用提示词。** 在空输入框敲 `/`，或在句中敲 `//`。用方向键选择，按 `Enter` 或 `Tab` 插入，已有草稿会保留。按 `Alt+K`、macOS 的 `⌘⇧P`，或 Windows 和 Linux 的 `Ctrl+Shift+P`，可打开提示词与收藏面板。提示词库支持 `{{变量}}`、标签、置顶和 JSON 导入导出。
+- **收藏提问与回答。** 在时间轴上或悬停消息时即可收藏。之后从命令面板、扩展弹窗或设置页打开收藏，可以回到原对话定位。悬浮操作也可以把一条消息存为提示词。
+- **查看使用额度。** ChatGPT 顶部、扩展弹窗以及「设置 → 使用额度」均可查看。账号提供额度数据时会显示可用窗口、重置时间及模型或 Codex 附加额度。近 3、5、24 小时发送次数按本浏览器检测到的消息统计。
+- **集中管理设置。** 点击扩展弹窗右上角的齿轮，可管理页面功能、外观与语言，以及提示词库、收藏消息、备份与同步和使用额度。界面支持简体中文和英语。
 
-- 保存常用提示词
-- 搜索提示词
-- 标签与收藏
-- 一键插入到当前 ChatGPT 输入框
-- JSON 导入 / 导出
+## 从源码安装或更新
 
-### 对话管理
-
-- 保存当前 ChatGPT 对话到本地索引
-- 使用文件夹整理对话
-- 搜索已保存对话
-- 给对话添加备注
-- 从插件中快速打开已保存对话
-
-### 时间轴与当前对话搜索
-
-- 在 ChatGPT 页面右侧显示当前对话时间轴
-- 支持用户消息与助手回复的定位
-- 支持当前对话内搜索
-- 使用 ChatGPT 页面原生消息标识进行定位，尽量减少误跳转
-
-### 收藏消息
-
-- 收藏当前对话中的重要消息
-- 在插件中查看收藏消息
-- 点击后打开对应对话并定位到消息附近
-
-### 页面浮动工作台
-
-- ChatGPT 页面内提供一个可拖拽的浮动入口
-- 可快速打开提示词库、对话管理、收藏消息
-- 可显示或隐藏页面时间轴
-
-### Google Drive 手动同步
-
-- 使用 Google Drive `appDataFolder`
-- 支持手动上传到云端
-- 支持从云端拉取并合并
-- 用于同步提示词、文件夹、对话索引、收藏消息等扩展数据
-
-### 诊断信息
-
-- 查看当前页面识别状态
-- 查看当前 conversationId、标题、消息数量
-- 查看时间轴、收藏、同步等基础状态
-- 一键复制诊断信息，方便排查问题
-
-## 不做什么
-
-ChatGPT以太刻意保持边界清晰：
-
-- 不调用 ChatGPT 私有 API
-- 不读取 cookies
-- 不读取浏览历史
-- 不申请 `all_urls`
-- 不上传完整聊天正文
-- 不同步完整聊天正文
-- 不自动扫描所有历史对话
-- 不删除或隐藏 ChatGPT 原生对话
-- 不伪装成 OpenAI 官方产品
-
-## 安装方式：下载 Release 包
-
-当前版本暂未上架 Chrome Web Store。推荐从 GitHub Releases 下载 Chrome 扩展压缩包，并以“未打包扩展”的方式加载。
-
-1. 打开 [Releases 页面](https://github.com/dowevip/chatgpt-ether/releases)
-2. 下载最新版中的 Chrome 扩展压缩包
-3. 解压压缩包
-4. 打开 `chrome://extensions/`
-5. 开启右上角“开发者模式”
-6. 点击“加载已解压的扩展程序”
-7. 选择解压后的扩展文件夹
-
-## 从源码构建
-
-如果你想自己构建扩展，可以使用下面的方式。
-
-### 1. 克隆仓库
+这份说明对应 `main` 分支。GitHub Releases 目前提供的是早期 `v1.0.0-beta` 安装包。要使用上面的功能，请从源码构建。
 
 ```bash
 git clone https://github.com/dowevip/chatgpt-ether.git
 cd chatgpt-ether
-```
-
-### 2. 安装依赖
-
-如果你已经安装 Bun：
-
-```bash
-bun install
-```
-
-如果没有全局安装 Bun，也可以使用：
-
-```bash
-npx --yes bun@latest install
-```
-
-### 3. 构建 Chrome 扩展
-
-```bash
+bun install --frozen-lockfile
 bun run build:chrome
 ```
 
-或：
+如果使用 Node.js 和 npm，可以先执行 `npx --yes bun install --frozen-lockfile`，再执行 `npm run build:chrome`。
+
+1. 打开 `chrome://extensions/`，开启「开发者模式」。
+2. 点击「加载已解压的扩展程序」，选择生成的 `dist_chrome` 目录。
+3. 打开或刷新 ChatGPT 网页。
+
+如果之前从源码安装，请在原目录执行 `git pull --ff-only`，重新安装依赖并构建，在现有 Ether 卡片上点击「重新加载」，随后刷新已打开的 ChatGPT 标签页。原位升级会继续读取已保存的提示词和收藏。旧版文件夹、对话索引和备注已退出新版功能。如果需要留存这些数据，请先保留旧版备份。
+
+## 备份与隐私
+
+在「设置 → 备份与同步」授权 Google Drive 后，可以手动上传备份，或从云端下载并合并。也可选择在提示词或收藏变动时自动上传。备份保存在你自己的 Google Drive `appDataFolder`，内容包括已保存的提示词、附带短摘要的收藏和部分扩展设置。
+
+时间轴、搜索与额度功能使用当前 ChatGPT 页面及发往 `chatgpt.com` 的登录态请求。扩展不会备份完整对话记录或附件。主动「存为提示词」的文字属于提示词库，会随提示词一同备份。详见[隐私说明](./PRIVACY.zh-CN.md)。
+
+## 开发验证
 
 ```bash
-npm run build:chrome
-```
-
-构建成功后会生成：
-
-```text
-dist_chrome
-```
-
-### 4. 加载到 Chrome
-
-1. 打开 `chrome://extensions/`
-2. 开启右上角“开发者模式”
-3. 点击“加载已解压的扩展程序”
-4. 选择项目中的 `dist_chrome` 目录
-
-## 更新方式
-
-如果你使用 Release 包安装，下载新版压缩包、解压后，在 `chrome://extensions/` 中重新加载新的文件夹。
-
-如果你是从源码构建：
-
-```bash
-git pull origin main
-npm run build:chrome
-```
-
-然后回到 `chrome://extensions/`，点击 ChatGPT以太卡片上的“重新加载”。
-
-## Google Drive 同步说明
-
-Google Drive 同步目前是手动功能。
-
-同步数据包括：
-
-- 提示词库
-- 文件夹结构
-- 对话索引
-- 对话备注
-- 收藏消息元数据
-- 插件设置
-- 必要的时间元数据
-
-不会同步：
-
-- 完整聊天正文
-- 助手完整回复
-- 附件
-- 图片
-- Canvas 内容
-- 截图
-- 大型原始 conversation JSON
-
-同步文件存放在你自己的 Google Drive `appDataFolder` 中，不会出现在普通 Drive 文件列表里。
-
-## 隐私说明
-
-ChatGPT以太会在当前打开的 ChatGPT 页面中读取必要的页面结构，用于生成时间轴、当前对话搜索、消息定位和诊断信息。
-
-扩展数据默认保存在浏览器本地存储中。只有当你主动使用 Google Drive 同步时，允许同步的数据才会上传到你自己的 Google Drive。
-
-本扩展不会出售用户数据，不会把完整聊天正文上传到第三方服务，也不会读取 cookies 或浏览历史。
-
-详细隐私说明见：
-
-- 在线版：<https://chatgpt-ether.shuspace.cn/privacy.html>
-- 仓库版：[PRIVACY.zh-CN.md](./PRIVACY.zh-CN.md)
-
-## 当前状态
-
-当前版本是 `v1.0 beta`，适合个人使用和小范围测试。
-
-已完成的核心能力包括：
-
-- Prompt Vault
-- Conversation Manager
-- Timeline
-- Current Conversation Search
-- Starred Messages
-- Google Drive Manual Sync
-- Diagnostics
-- Floating Workspace
-- zh / en 语言切换
-
-仍建议在正式公开推广前继续观察：
-
-- 长对话性能
-- ChatGPT 页面结构变化后的兼容性
-- Google OAuth 授权体验
-- Google Drive 多设备同步边界
-
-## 开发命令
-
-```bash
-npm run build:chrome
 npm run dev:chrome
 npm run typecheck
-npm run test
+npm test
+npx eslint src
+npm run build:chrome
 ```
 
-常用构建输出：
+## 许可证与致谢
 
-```text
-dist_chrome
-```
-
-## 许可证
-
-本项目基于 GPL-3.0 许可证发布。详见 [LICENSE](./LICENSE)。
-
-## 致谢
-
-ChatGPT以太基于 [Nagi-ovo/gemini-voyager](https://github.com/Nagi-ovo/gemini-voyager) 改造而来，并保留相应开源署名。
-
-时间轴定位思路也受到 [Reborn14/chatgpt-conversation-timeline](https://github.com/Reborn14/chatgpt-conversation-timeline) 启发。
-
-更多说明见：
-
-- [CREDITS.zh-CN.md](./CREDITS.zh-CN.md)
-- [NOTICE.zh-CN.md](./NOTICE.zh-CN.md)
+本项目采用 [GPL-3.0](./LICENSE) 许可证。ChatGPT以太是基于 [gemini-voyager](https://github.com/Nagi-ovo/gemini-voyager) 改造的独立项目，时间轴定位也参考了 [chatgpt-conversation-timeline](https://github.com/Reborn14/chatgpt-conversation-timeline)。详见[开源致谢](./CREDITS.zh-CN.md)与[声明](./NOTICE.zh-CN.md)。

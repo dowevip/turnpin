@@ -13,21 +13,45 @@ type CapturedNode = {
   order: number;
 };
 
-const POST_MESSAGE_TYPE = 'cg-voyager-chatgpt-conversation-captured';
-const FETCH_REQUEST_TYPE = 'cg-voyager-chatgpt-fetch-current-conversation';
+type CapturedPayload = {
+  conversationId: string | null;
+  url: string;
+  nodes: CapturedNode[];
+};
+
 const CHATGPT_CAPTURE_SOURCE = 'chatgpt-ether';
-const MAX_SUMMARY_LENGTH = 60;
-const PERFORMANCE_PREFIX = '[ChatGPT Ether Performance]';
+const POST_CONVERSATION_TYPE = 'cg-voyager-chatgpt-conversation-captured';
+const FETCH_CONVERSATION_REQUEST_TYPE = 'cg-voyager-chatgpt-fetch-current-conversation';
+const POST_QUOTA_TYPE = 'cg-voyager-chatgpt-quota-captured';
+const FETCH_QUOTA_REQUEST_TYPE = 'cg-voyager-chatgpt-fetch-quota';
+const POST_MESSAGE_SENT_TYPE = 'cg-voyager-chatgpt-message-sent';
+const POST_URL_CHANGED_TYPE = 'cg-voyager-chatgpt-url-changed';
 
-function performanceLog(label: string, startedAt: number, extra: Record<string, unknown> = {}): void {
-  console.debug(PERFORMANCE_PREFIX, {
-    label,
-    durationMs: Math.round(performance.now() - startedAt),
-    ...extra,
-  });
-}
+const MAX_SUMMARY_LENGTH = 96;
+const MAX_SEARCH_TEXT_LENGTH = 12_000;
+const AUTH_TOKEN_TTL_MS = 15 * 60_000;
+const AUTH_SESSION_FAILURE_COOLDOWN_MS = 20_000;
+const CONVERSATION_FETCH_COOLDOWN_MS = 8_000;
+const CONVERSATION_FORCE_COOLDOWN_MS = 3_000;
+const QUOTA_FETCH_COOLDOWN_MS = 60_000;
+const QUOTA_FORCE_COOLDOWN_MS = 10_000;
+const QUOTA_POLL_INTERVAL_MS = 5 * 60_000;
 
-function scheduleIdleTask(callback: () => void, timeout = 1800): void {
+const capturedCache = new Map<string, CapturedPayload>();
+const lastConversationFetchAt = new Map<string, number>();
+
+const authHeaders = {
+  authorization: null as string | null,
+  accountId: null as string | null,
+  deviceId: null as string | null,
+  expiresAt: 0,
+  lastSessionAttemptAt: 0,
+};
+
+let lastQuotaFetchAt = 0;
+let lastKnownUrl = location.href;
+
+function scheduleIdleTask(callback: () => void, timeout = 1400): void {
   const idleCallback = (
     window as typeof window & {
       requestIdleCallback?: (cb: IdleRequestCallback, options?: IdleRequestOptions) => number;
@@ -39,12 +63,18 @@ function scheduleIdleTask(callback: () => void, timeout = 1800): void {
     return;
   }
 
-  window.setTimeout(callback, Math.min(timeout, 600));
+  window.setTimeout(callback, Math.min(timeout, 400));
 }
 
-function currentConversationId(): string | null {
-  const match = location.pathname.match(/\/c\/([^/?#]+)/);
-  return match?.[1] || null;
+function currentConversationId(url = location.href): string | null {
+  try {
+    const parsed = new URL(url, location.href);
+    const match = parsed.pathname.match(/\/(?:c|backend-api\/(?:f\/)?conversation)\/([^/?#]+)/);
+    return match?.[1] || null;
+  } catch {
+    const match = String(url).match(/\/(?:c|backend-api\/(?:f\/)?conversation)\/([^/?#]+)/);
+    return match?.[1] || null;
+  }
 }
 
 function normalizeText(value: unknown): string {
@@ -64,9 +94,10 @@ function summarize(text: string): string {
 }
 
 function fingerprint(text: string): string {
+  const normalized = text.slice(0, 160).toLowerCase();
   let hash = 2166136261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
+  for (let index = 0; index < normalized.length; index += 1) {
+    hash ^= normalized.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(36);
@@ -83,6 +114,27 @@ function textFromMessage(message: Record<string, unknown>): string {
   return normalizeText(content || message);
 }
 
+function hasMultimodalOrAttachmentContent(message: Record<string, unknown>): boolean {
+  const content = message.content as Record<string, unknown> | undefined;
+  const metadata = message.metadata as Record<string, unknown> | undefined;
+  const contentType = String(content?.content_type || message.content_type || '').toLowerCase();
+
+  if (contentType === 'multimodal_text') return true;
+  if (Array.isArray(metadata?.attachments) && metadata.attachments.length > 0) return true;
+
+  if (Array.isArray(content?.parts)) {
+    return content.parts.some(
+      (part) =>
+        Boolean(part && typeof part === 'object') &&
+        ['image_asset_pointer', 'audio_asset_pointer', 'real_time_user_audio_video_asset_pointer'].includes(
+          String((part as Record<string, unknown>).content_type || ''),
+        ),
+    );
+  }
+
+  return false;
+}
+
 function shouldSkipMessage(message: Record<string, unknown>, role: CapturedRole | null): boolean {
   if (!role) return true;
   if (role !== 'user' && role !== 'assistant') return true;
@@ -95,7 +147,7 @@ function shouldSkipMessage(message: Record<string, unknown>, role: CapturedRole 
   if (metadata?.is_visually_hidden_from_conversation === true) return true;
   if (metadata?.is_complete === false && role === 'assistant') return true;
   if (recipient && recipient !== 'all') return true;
-  if (/system|tool|code|execution|thought|reasoning|tether/.test(contentType)) return true;
+  if (/system|tool|code|execution|thought|reasoning|tether_quote/.test(contentType)) return true;
 
   return false;
 }
@@ -104,6 +156,7 @@ function cleanAssistantText(text: string): string {
   return normalizeText(text)
     .replace(/^已思考\s*\d+\s*秒\s*/i, '')
     .replace(/^思考中[。.．…\s]*/i, '')
+    .replace(/^thought for \d+\s*(?:s|sec|seconds?)\s*/i, '')
     .trim();
 }
 
@@ -111,13 +164,20 @@ function nodeFromMessage(
   message: Record<string, unknown>,
   parentId: string | null | undefined,
   order: number,
+  conversationId: string | null,
 ): CapturedNode | null {
   const role = roleFromMessage(message);
   if (!role || shouldSkipMessage(message, role)) return null;
 
-  const text =
+  let text =
     role === 'assistant' ? cleanAssistantText(textFromMessage(message)) : textFromMessage(message);
-  if (!text) return null;
+  if (!text) {
+    if (hasMultimodalOrAttachmentContent(message)) {
+      text = '[图片 / 附件]';
+    } else {
+      return null;
+    }
+  }
 
   const messageId =
     typeof message.id === 'string'
@@ -133,21 +193,27 @@ function nodeFromMessage(
         ? message.createTime
         : null;
 
+  const searchText =
+    text.length > MAX_SEARCH_TEXT_LENGTH ? text.slice(0, MAX_SEARCH_TEXT_LENGTH) : text;
+
   return {
-    conversationId: currentConversationId(),
+    conversationId,
     turnId: messageId,
     messageId,
     parentId: parentId || (typeof message.parent === 'string' ? message.parent : null),
     role,
     summary: summarize(text),
-    searchText: text,
-    fingerprint: fingerprint(text.slice(0, 160).toLowerCase()),
+    searchText,
+    fingerprint: fingerprint(text),
     createdAt,
     order,
   };
 }
 
-function extractFromMapping(data: Record<string, unknown>): CapturedNode[] {
+function extractFromMapping(
+  data: Record<string, unknown>,
+  conversationId: string | null,
+): CapturedNode[] {
   const mapping = data.mapping as Record<string, unknown> | undefined;
   if (!mapping || typeof mapping !== 'object') return [];
 
@@ -172,203 +238,425 @@ function extractFromMapping(data: Record<string, unknown>): CapturedNode[] {
     orderedIds.push(...entries.map(([nodeId]) => nodeId));
   }
 
-  const nodes = orderedIds
+  return orderedIds
     .map((nodeId, index) => {
       const rawNode = mapping[nodeId];
       if (!rawNode || typeof rawNode !== 'object') return null;
       const node = rawNode as Record<string, unknown>;
       const message = node.message as Record<string, unknown> | null | undefined;
       if (!message || typeof message !== 'object') return null;
-      const captured = nodeFromMessage(
+      return nodeFromMessage(
         { ...message, id: typeof message.id === 'string' ? message.id : nodeId },
         typeof node.parent === 'string' ? node.parent : null,
         index,
+        conversationId,
       );
-      return captured;
     })
     .filter((node): node is CapturedNode => Boolean(node));
-
-  return nodes;
 }
 
-function extractFromMessages(data: unknown, nodes: CapturedNode[] = []): CapturedNode[] {
-  if (!data || typeof data !== 'object') return nodes;
-  if (Array.isArray(data)) {
-    for (const item of data) extractFromMessages(item, nodes);
-    return nodes;
+function extractTimeline(data: unknown, fallbackUrl: string): {
+  conversationId: string | null;
+  nodes: CapturedNode[];
+} {
+  if (!data || typeof data !== 'object') {
+    return { conversationId: null, nodes: [] };
   }
-
   const record = data as Record<string, unknown>;
-  if (Array.isArray(record.messages)) {
-    for (const message of record.messages) {
-      if (message && typeof message === 'object') {
-        const node = nodeFromMessage(message as Record<string, unknown>, null, nodes.length);
-        if (node) nodes.push(node);
-      }
-    }
-  }
+  const conversationId =
+    (typeof record.conversation_id === 'string' && record.conversation_id) ||
+    currentConversationId(fallbackUrl) ||
+    currentConversationId();
 
-  for (const value of Object.values(record)) {
-    if (value && typeof value === 'object') extractFromMessages(value, nodes);
-  }
-
-  return nodes;
+  const mapped = extractFromMapping(record, conversationId);
+  return { conversationId, nodes: mapped };
 }
 
-function extractTimeline(data: unknown): CapturedNode[] {
-  if (!data || typeof data !== 'object') return [];
-  const record = data as Record<string, unknown>;
-  const mapped = extractFromMapping(record);
-  if (mapped.length > 0) return mapped;
-  const direct = extractFromMessages(record);
-  const combined = direct;
-  const seen = new Set<string>();
-  return combined.filter((node) => {
-    const key = node.messageId || `${node.role}:${node.fingerprint}:${node.order}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function postCaptured(nodes: CapturedNode[], url: string): void {
-  if (nodes.length === 0) return;
-  const user = nodes.filter((node) => node.role === 'user').length;
-  const assistant = nodes.filter((node) => node.role === 'assistant').length;
-  console.debug('[ChatGPT Ether] 捕获到对话数据', {
-    total: nodes.length,
-    user,
-    assistant,
-    hasConversationData: true,
-  });
+function postMessageToIsolated(type: string, payload: unknown): void {
   window.postMessage(
     {
-      type: POST_MESSAGE_TYPE,
+      type,
       source: CHATGPT_CAPTURE_SOURCE,
-      payload: {
-        conversationId: currentConversationId(),
-        url,
-        nodes,
-      },
+      payload,
     },
     window.location.origin,
   );
 }
 
-function shouldInspect(url: string): boolean {
+function publishCapturedConversation(payload: CapturedPayload): void {
+  if (payload.nodes.length === 0) return;
+  if (payload.conversationId) {
+    capturedCache.set(payload.conversationId, payload);
+  }
+  postMessageToIsolated(POST_CONVERSATION_TYPE, payload);
+}
+
+function sniffHeadersFromRecord(headers: HeadersInit | undefined): void {
+  if (!headers) return;
+  try {
+    const normalized = new Headers(headers);
+    const auth = normalized.get('authorization');
+    if (auth && /^Bearer\s+\S+/i.test(auth)) {
+      authHeaders.authorization = auth;
+      authHeaders.expiresAt = Date.now() + AUTH_TOKEN_TTL_MS;
+    }
+    const accountId = normalized.get('chatgpt-account-id');
+    if (accountId) authHeaders.accountId = accountId;
+    const deviceId = normalized.get('oai-device-id');
+    if (deviceId) authHeaders.deviceId = deviceId;
+  } catch {
+    // Ignore malformed HeadersInit
+  }
+}
+
+function buildBackendHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (authHeaders.authorization) headers.Authorization = authHeaders.authorization;
+  if (authHeaders.accountId) headers['ChatGPT-Account-Id'] = authHeaders.accountId;
+  if (authHeaders.deviceId) headers['oai-device-id'] = authHeaders.deviceId;
+  return headers;
+}
+
+const originalFetch = window.fetch.bind(window);
+
+async function ensureAuthHeaders(): Promise<boolean> {
+  const now = Date.now();
+  if (authHeaders.authorization && now < authHeaders.expiresAt) {
+    return true;
+  }
+  if (now - authHeaders.lastSessionAttemptAt < AUTH_SESSION_FAILURE_COOLDOWN_MS) {
+    return Boolean(authHeaders.authorization);
+  }
+
+  authHeaders.lastSessionAttemptAt = now;
+  try {
+    const response = await originalFetch(`${location.origin}/api/auth/session`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return Boolean(authHeaders.authorization);
+    const data = (await response.json()) as {
+      accessToken?: string;
+      account?: { id?: string };
+    };
+    if (typeof data?.accessToken === 'string' && data.accessToken.trim()) {
+      authHeaders.authorization = `Bearer ${data.accessToken.trim()}`;
+      authHeaders.expiresAt = Date.now() + AUTH_TOKEN_TTL_MS;
+      return true;
+    }
+  } catch {
+    // Session unavailable or offline
+  }
+
+  return Boolean(authHeaders.authorization);
+}
+
+async function fetchCurrentConversation(force = false): Promise<void> {
+  const conversationId = currentConversationId();
+  if (!conversationId) return;
+
+  if (!force) {
+    const cached = capturedCache.get(conversationId);
+    if (cached && cached.nodes.length > 0) {
+      postMessageToIsolated(POST_CONVERSATION_TYPE, cached);
+      return;
+    }
+  }
+
+  const now = Date.now();
+  const lastFetched = lastConversationFetchAt.get(conversationId) || 0;
+  const cooldown = force ? CONVERSATION_FORCE_COOLDOWN_MS : CONVERSATION_FETCH_COOLDOWN_MS;
+  if (now - lastFetched < cooldown) return;
+
+  lastConversationFetchAt.set(conversationId, now);
+  const hasAuth = await ensureAuthHeaders();
+  if (!hasAuth) return;
+
+  const url = `${location.origin}/backend-api/conversation/${encodeURIComponent(conversationId)}`;
+  try {
+    const response = await originalFetch(url, {
+      credentials: 'include',
+      headers: buildBackendHeaders(),
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    const extracted = extractTimeline(data, url);
+    if (extracted.nodes.length > 0) {
+      publishCapturedConversation({
+        conversationId: extracted.conversationId || conversationId,
+        url,
+        nodes: extracted.nodes,
+      });
+    }
+  } catch {
+    // Silent fallback to DOM scanning
+  }
+}
+
+async function fetchQuotaUsage(force = false): Promise<void> {
+  const now = Date.now();
+  const cooldown = force ? QUOTA_FORCE_COOLDOWN_MS : QUOTA_FETCH_COOLDOWN_MS;
+  if (now - lastQuotaFetchAt < cooldown) return;
+
+  const hasAuth = await ensureAuthHeaders();
+  if (!hasAuth) return;
+
+  lastQuotaFetchAt = now;
+  const url = `${location.origin}/backend-api/wham/usage`;
+  try {
+    const response = await originalFetch(url, {
+      credentials: 'include',
+      headers: buildBackendHeaders(),
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    postMessageToIsolated(POST_QUOTA_TYPE, { kind: 'wham', data });
+  } catch {
+    // Silent ignore when endpoint is unavailable
+  }
+}
+
+function isSameOriginBackendUrl(url: string): boolean {
   try {
     const parsed = new URL(url, location.href);
-    return (
-      parsed.origin === location.origin &&
-      /conversation|backend-api|mapping|message/i.test(parsed.href)
-    );
+    return parsed.origin === location.origin && parsed.pathname.startsWith('/backend-api/');
   } catch {
     return false;
   }
 }
 
-function inspectJson(data: unknown, url: string): void {
-  const startedAt = performance.now();
-  const nodes = extractTimeline(data);
-  performanceLog('conversation 捕获解析耗时', startedAt, {
-    total: nodes.length,
-    user: nodes.filter((node) => node.role === 'user').length,
-    assistant: nodes.filter((node) => node.role === 'assistant').length,
-  });
-  postCaptured(nodes, url);
-}
-
-function scheduleInspectJson(data: unknown, url: string): void {
-  scheduleIdleTask(() => inspectJson(data, url));
-}
-
-async function fetchCurrentConversation(): Promise<void> {
-  const startedAt = performance.now();
-  const conversationId = currentConversationId();
-  if (!conversationId) return;
-
-  const url = `${location.origin}/backend-api/conversation/${encodeURIComponent(conversationId)}`;
+function isSingleConversationGetUrl(url: string): boolean {
   try {
-    const response = await originalFetch(url, { credentials: 'include' });
-    const data = await response.clone().json();
-    scheduleInspectJson(data, url);
-    performanceLog('conversation 捕获请求耗时', startedAt, { conversationId });
+    const parsed = new URL(url, location.href);
+    return /^\/backend-api\/(?:f\/)?conversation\/[^/?#]+$/i.test(parsed.pathname);
   } catch {
-    console.debug('[ChatGPT Ether] 当前对话主动读取失败', {
-      conversationId,
-      hasConversationData: false,
-    });
+    return false;
   }
 }
 
-const originalFetch = window.fetch.bind(window);
+function isConversationSendUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, location.href);
+    return /^\/backend-api\/(?:f\/)?conversation$/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isWhamUsageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, location.href);
+    return /\/backend-api\/wham\/usage/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isLimitEndpointUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, location.href);
+    return /\/backend-api\/(?:conversation_limit|rate_limits)/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function extractModelFromRequestBody(body: BodyInit | null | undefined): string | undefined {
+  if (typeof body !== 'string') return undefined;
+  try {
+    const parsed = JSON.parse(body) as { model?: unknown };
+    return typeof parsed.model === 'string' ? parsed.model : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function watchStreamCompletion(response: Response): void {
+  try {
+    const cloned = response.clone();
+    const reader = cloned.body?.getReader();
+    if (!reader) {
+      window.setTimeout(() => {
+        void fetchCurrentConversation(true);
+        void fetchQuotaUsage(false);
+      }, 2500);
+      return;
+    }
+
+    void (async () => {
+      try {
+        while (true) {
+          const { done } = await reader.read();
+          if (done) break;
+        }
+      } catch {
+        // Ignore aborted stream
+      } finally {
+        window.setTimeout(() => {
+          void fetchCurrentConversation(true);
+          void fetchQuotaUsage(false);
+        }, 1200);
+      }
+    })();
+  } catch {
+    // Ignore clone/stream errors
+  }
+}
+
 window.fetch = async (...args: Parameters<typeof fetch>) => {
-  const response = await originalFetch(...args);
   const input = args[0];
+  const init = args[1];
   const url =
     typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
-  if (shouldInspect(url)) {
+  const method = (
+    init?.method ||
+    (input instanceof Request ? input.method : 'GET') ||
+    'GET'
+  ).toUpperCase();
+
+  if (isSameOriginBackendUrl(url)) {
+    if (input instanceof Request) sniffHeadersFromRecord(input.headers);
+    if (init?.headers) sniffHeadersFromRecord(init.headers);
+  }
+
+  if (method === 'POST' && isConversationSendUrl(url)) {
+    const model = extractModelFromRequestBody(init?.body);
+    postMessageToIsolated(POST_MESSAGE_SENT_TYPE, { model, timestamp: Date.now() });
+  }
+
+  const response = await originalFetch(...args);
+
+  if (!isSameOriginBackendUrl(url)) {
+    return response;
+  }
+
+  if (method === 'POST' && isConversationSendUrl(url)) {
+    if (response.status === 429) {
+      response
+        .clone()
+        .json()
+        .then((data) => postMessageToIsolated(POST_QUOTA_TYPE, { kind: 'message_cap', data }))
+        .catch(() => {});
+    } else if (response.ok) {
+      watchStreamCompletion(response);
+    }
+    return response;
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  const looksJson = contentType.includes('application/json');
+
+  if (response.status === 429 && looksJson) {
     response
       .clone()
       .json()
-      .then((data) => scheduleInspectJson(data, url))
+      .then((data) => postMessageToIsolated(POST_QUOTA_TYPE, { kind: 'message_cap', data }))
+      .catch(() => {});
+    return response;
+  }
+
+  if (!response.ok || !looksJson) {
+    return response;
+  }
+
+  if (isWhamUsageUrl(url)) {
+    response
+      .clone()
+      .json()
+      .then((data) => postMessageToIsolated(POST_QUOTA_TYPE, { kind: 'wham', data }))
+      .catch(() => {});
+  } else if (isLimitEndpointUrl(url)) {
+    response
+      .clone()
+      .json()
+      .then((data) => postMessageToIsolated(POST_QUOTA_TYPE, { kind: 'message_cap', data }))
+      .catch(() => {});
+  } else if (method === 'GET' && isSingleConversationGetUrl(url)) {
+    response
+      .clone()
+      .json()
+      .then((data) => {
+        scheduleIdleTask(() => {
+          const extracted = extractTimeline(data, url);
+          if (extracted.nodes.length > 0) {
+            publishCapturedConversation({
+              conversationId: extracted.conversationId,
+              url,
+              nodes: extracted.nodes,
+            });
+          }
+        });
+      })
       .catch(() => {});
   }
+
   return response;
 };
 
+function handleUrlMaybeChanged(): void {
+  if (location.href === lastKnownUrl) return;
+  lastKnownUrl = location.href;
+  const conversationId = currentConversationId();
+  postMessageToIsolated(POST_URL_CHANGED_TYPE, {
+    url: location.href,
+    conversationId,
+  });
+  if (conversationId) {
+    scheduleIdleTask(() => void fetchCurrentConversation(false), 900);
+  }
+}
+
+const originalPushState = history.pushState.bind(history);
+const originalReplaceState = history.replaceState.bind(history);
+
+history.pushState = function pushState(...args: Parameters<History['pushState']>) {
+  const result = originalPushState(...args);
+  handleUrlMaybeChanged();
+  return result;
+};
+
+history.replaceState = function replaceState(...args: Parameters<History['replaceState']>) {
+  const result = originalReplaceState(...args);
+  handleUrlMaybeChanged();
+  return result;
+};
+
+window.addEventListener('popstate', handleUrlMaybeChanged);
+
 window.addEventListener('message', (event) => {
   if (event.source !== window || event.origin !== window.location.origin) return;
-  const data = event.data as { type?: string; source?: string };
-  if (
-    data?.type === FETCH_REQUEST_TYPE &&
-    data.source === CHATGPT_CAPTURE_SOURCE
-  ) {
-    scheduleIdleTask(() => void fetchCurrentConversation(), 800);
+  const data = event.data as {
+    type?: string;
+    source?: string;
+    payload?: { force?: boolean };
+  };
+  if (data?.source !== CHATGPT_CAPTURE_SOURCE) return;
+
+  if (data.type === FETCH_CONVERSATION_REQUEST_TYPE) {
+    const force = data.payload?.force === true;
+    void fetchCurrentConversation(force);
+    return;
+  }
+
+  if (data.type === FETCH_QUOTA_REQUEST_TYPE) {
+    const force = data.payload?.force === true;
+    void fetchQuotaUsage(force);
   }
 });
 
-let lastConversationId = currentConversationId();
+window.setTimeout(() => {
+  scheduleIdleTask(() => {
+    void fetchCurrentConversation(false);
+    void fetchQuotaUsage(false);
+  }, 1600);
+}, 1400);
+
 window.setInterval(() => {
-  const nextConversationId = currentConversationId();
-  if (nextConversationId && nextConversationId !== lastConversationId) {
-    lastConversationId = nextConversationId;
-    scheduleIdleTask(() => void fetchCurrentConversation(), 1200);
+  if (document.visibilityState === 'visible') {
+    void fetchQuotaUsage(false);
   }
-}, 1000);
-
-setTimeout(() => scheduleIdleTask(() => void fetchCurrentConversation(), 1800), 2200);
-
-const OriginalXHR = window.XMLHttpRequest;
-const originalOpen = OriginalXHR.prototype.open;
-const originalSend = OriginalXHR.prototype.send;
-
-OriginalXHR.prototype.open = function open(method: string, url: string | URL, ...rest: unknown[]) {
-  this.__cgEtherUrl = String(url);
-  const [async = true, username, password] = rest as [
-    boolean | undefined,
-    string | undefined,
-    string | undefined,
-  ];
-  return originalOpen.call(this, method, url, async, username, password);
-};
-
-OriginalXHR.prototype.send = function send(...args: unknown[]) {
-  this.addEventListener('load', () => {
-    const url = String(this.__cgEtherUrl || '');
-    if (!shouldInspect(url)) return;
-    try {
-      const data = JSON.parse(this.responseText);
-      scheduleInspectJson(data, url);
-    } catch {}
-  });
-  return originalSend.apply(this, args as [Document | XMLHttpRequestBodyInit | null | undefined]);
-};
-
-declare global {
-  interface XMLHttpRequest {
-    __cgEtherUrl?: string;
-  }
-}
+}, QUOTA_POLL_INTERVAL_MS);
 
 export {};

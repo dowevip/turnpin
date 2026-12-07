@@ -1,4 +1,4 @@
-export type ChatGPTStarredMessageRole = 'user';
+export type ChatGPTStarredMessageRole = 'user' | 'assistant';
 
 export type ChatGPTStarredMessage = {
   id: string;
@@ -25,4 +25,16 @@ export type ChatGPTStarredMessageInput = {
   role: ChatGPTStarredMessageRole;
   snippet: string;
   fingerprint?: string;
+};
+
+export type ChatGPTPendingLocateTarget = {
+  conversationId: string;
+  url: string;
+  role: ChatGPTStarredMessageRole;
+  turnId?: string;
+  messageId?: string;
+  messageAnchor: string;
+  snippet?: string;
+  fingerprint?: string;
+  expiresAt: number;
 };

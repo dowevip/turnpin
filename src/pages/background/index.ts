@@ -1,9 +1,13 @@
+import { CHATGPT_PROMPT_VAULT_STORAGE_KEY } from '@/core/services/ChatGPTPromptVaultService';
+import { getChatGPTQuotaSnapshot } from '@/core/services/ChatGPTQuotaService';
+import { CHATGPT_STARRED_MESSAGES_STORAGE_KEY } from '@/core/services/ChatGPTStarredService';
 import {
   exportChatGPTSyncPayload,
   importChatGPTSyncPayload,
   validateChatGPTSyncPayload,
 } from '@/core/services/ChatGPTSyncPayloadService';
 import { googleDriveSyncService } from '@/core/services/GoogleDriveSyncService';
+import type { ChatGPTQuotaSnapshot } from '@/core/types/quota';
 import type { ChatGPTSyncImportMode, SyncMessage, SyncResponse } from '@/core/types/sync';
 
 type RuntimeMessage = SyncMessage | { type?: string; payload?: Record<string, unknown> };
@@ -16,8 +20,50 @@ const HANDLED_MESSAGES = new Set([
   'gv.chatgpt.sync.upload',
   'gv.chatgpt.sync.download',
   'gv.chatgpt.sync.getState',
+  'gv.chatgpt.quota.refresh',
   'gv.openPopup',
 ]);
+
+const AUTO_SYNC_WATCHED_KEYS = new Set([
+  CHATGPT_PROMPT_VAULT_STORAGE_KEY,
+  CHATGPT_STARRED_MESSAGES_STORAGE_KEY,
+]);
+const AUTO_SYNC_DEBOUNCE_MS = 12_000;
+
+let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressAutoSyncUntil = 0;
+
+function scheduleAutoSyncUpload(): void {
+  if (Date.now() < suppressAutoSyncUntil) return;
+  if (autoSyncTimer !== null) {
+    clearTimeout(autoSyncTimer);
+  }
+  autoSyncTimer = setTimeout(() => {
+    autoSyncTimer = null;
+    void runSilentAutoSync();
+  }, AUTO_SYNC_DEBOUNCE_MS);
+}
+
+async function runSilentAutoSync(): Promise<void> {
+  try {
+    const state = await googleDriveSyncService.getState();
+    if (state.mode !== 'auto' || !state.isAuthenticated || state.isSyncing) return;
+
+    const payload = await exportChatGPTSyncPayload();
+    if (!validateChatGPTSyncPayload(payload)) return;
+    await googleDriveSyncService.uploadChatGPTPayload(payload, false);
+  } catch (error) {
+    console.warn('[ChatGPT Ether Background] Auto-sync skipped:', error);
+  }
+}
+
+chrome.storage?.onChanged?.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+  const changed = Object.keys(changes).some((key) => AUTO_SYNC_WATCHED_KEYS.has(key));
+  if (changed) {
+    scheduleAutoSyncUpload();
+  }
+});
 
 chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
   if (!message?.type || !HANDLED_MESSAGES.has(message.type)) {
@@ -38,7 +84,38 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
   return true;
 });
 
-async function handleMessage(message: RuntimeMessage): Promise<SyncResponse | { ok: boolean }> {
+async function refreshQuotaFromOpenChatGPTTab(): Promise<{
+  ok: boolean;
+  snapshot: ChatGPTQuotaSnapshot;
+  refreshedFromTab: boolean;
+}> {
+  let refreshedFromTab = false;
+  try {
+    const tabs = await chrome.tabs.query({ url: ['https://chatgpt.com/*'] });
+    const targetTab = tabs.find((tab) => tab.active) ?? tabs[0];
+    if (targetTab?.id) {
+      await chrome.tabs
+        .sendMessage(targetTab.id, {
+          type: 'gv.chatgpt.quota.refresh',
+          payload: { force: true },
+        })
+        .catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      refreshedFromTab = true;
+    }
+  } catch {
+    refreshedFromTab = false;
+  }
+
+  const snapshot = await getChatGPTQuotaSnapshot();
+  return { ok: true, snapshot, refreshedFromTab };
+}
+
+async function handleMessage(
+  message: RuntimeMessage,
+): Promise<
+  SyncResponse | { ok: boolean; snapshot?: ChatGPTQuotaSnapshot; refreshedFromTab?: boolean }
+> {
   switch (message.type) {
     case 'gv.sync.authenticate': {
       const interactive = message.payload?.interactive !== false;
@@ -127,12 +204,17 @@ async function handleMessage(message: RuntimeMessage): Promise<SyncResponse | { 
       const overwrite =
         message.payload?.overwrite === true || message.payload?.mode === 'overwrite';
       const mode: ChatGPTSyncImportMode = overwrite ? 'overwrite' : 'merge';
+      suppressAutoSyncUntil = Date.now() + 5_000;
       await importChatGPTSyncPayload(payload, { mode });
       return {
         ok: true,
         data: payload,
         state: await googleDriveSyncService.getState(),
       };
+    }
+
+    case 'gv.chatgpt.quota.refresh': {
+      return refreshQuotaFromOpenChatGPTTab();
     }
 
     case 'gv.openPopup': {

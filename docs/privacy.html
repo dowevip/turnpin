@@ -15,7 +15,6 @@
   <meta property="og:title" content="Privacy Policy - ChatGPT Ether / ChatGPT以太" />
   <meta property="og:description" content="ChatGPT Ether does not read cookies or browsing history, does not request all_urls, and does not sync full ChatGPT conversation transcripts." />
   <meta property="og:url" content="https://chatgpt-ether.shuspace.cn/privacy.html" />
-  <meta property="og:image" content="https://chatgpt-ether.shuspace.cn/assets/readme-hero-en.png" />
   <style>
     :root { --bg:#fbfaff; --surface:#fff; --text:#202332; --muted:#667085; --border:#e7e4f8; --accent:#7c6ff6; --accent-soft:#f4f2ff; }
     * { box-sizing: border-box; }
@@ -30,7 +29,6 @@
     h2 { margin:30px 0 10px; font-size:22px; }
     p, li { color:var(--muted); }
     ul { padding-left:22px; }
-    .summary { background:var(--accent-soft); border:1px solid var(--border); border-radius:16px; padding:16px 18px; color:#3d365c; }
     .lang { color:var(--muted); margin:0 0 22px; }
     .zh-note { border-top:1px solid var(--border); margin-top:34px; padding-top:4px; }
     footer { color:var(--muted); font-size:13px; padding:22px 0 0; }
@@ -44,82 +42,36 @@
     </header>
 
     <main>
-      <h1>Privacy Policy</h1>
-      <p class="lang">Language: <strong>English</strong> | <a href="#zh">中文</a></p>
-      <p class="summary">ChatGPT Ether is designed to handle only the minimum data required for its features. It does not read cookies, does not read browsing history, does not request all_urls, and does not upload or sync full ChatGPT conversation transcripts.</p>
-
-      <h2>What the extension reads</h2>
-      <p>When you open a <code>https://chatgpt.com/*</code> page, the extension reads page structure and message nodes related to its features. This is used to build the current conversation timeline, search within the current conversation, locate messages, star important messages, save conversation metadata, insert prompts, and show diagnostics.</p>
-
-      <h2>Locally stored data</h2>
-      <ul>
-        <li>Prompt Vault data</li>
-        <li>Folder structure</li>
-        <li>Saved conversation index and notes</li>
-        <li>Starred-message metadata and short snippets</li>
-        <li>Extension settings</li>
-        <li>Timeline and floating panel state</li>
-        <li>Google Drive sync state</li>
-      </ul>
-
-      <h2>Data not stored or uploaded</h2>
-      <ul>
-        <li>Full ChatGPT chat transcripts</li>
-        <li>Full assistant replies</li>
-        <li>Attachments, images, screenshots, or Canvas content</li>
-        <li>Large raw conversation JSON</li>
-        <li>Browsing history or cookies</li>
-      </ul>
-
-      <h2>Google Drive sync</h2>
-      <p>Google Drive sync is optional and manual. The extension uses the Google Drive API only after you explicitly authorize it and click a sync action. Sync data is stored in your own Google Drive <code>appDataFolder</code>.</p>
-      <p>Allowed sync data includes prompts, folder structure, conversation index, notes, starred-message metadata, settings, and necessary time metadata. Full chat transcripts and full assistant replies are not synced.</p>
-
-      <h2>Third-party services</h2>
-      <p>ChatGPT Ether does not send your data to third-party search APIs, analytics services, or advertising services. If you use Google Drive sync, the allowed sync data is sent to Google Drive after your explicit authorization.</p>
-
-      <h2>Diagnostics</h2>
-      <p>The diagnostics panel displays extension runtime state such as page recognition, conversation ID, message counts, timeline state, starred-message count, sync status, and extension version. Diagnostics are not uploaded automatically.</p>
-
-      <div class="zh-note" id="zh">
+      <h1>Privacy notice</h1>
+      <p class="lang"><strong>English</strong> · <a href="#zh">简体中文</a></p>
+      <p>This notice describes the current source version of ChatGPT Ether, an independent Chrome extension for the ChatGPT web app.</p>
+      <h2>ChatGPT page and account data</h2>
+      <p>Ether reads the currently open conversation on <code>chatgpt.com</code> to build the timeline, search messages, jump to them, and provide bookmark and prompt actions. It can use ChatGPT&#x27;s internal web endpoints for the current conversation and quota data. These requests use the existing ChatGPT session and go to <code>chatgpt.com</code>. Session credentials used by these features are held in page memory and are not written to extension storage or sent to Google Drive. Browser-managed cookies may accompany same-origin ChatGPT requests. Ether does not read cookie values or browsing history and does not request access to all websites.</p>
+      <p>Current-conversation text and structured responses are processed in memory. Ether does not automatically scan your conversation history or store it as a transcript archive.</p>
+      <h2>Browser storage</h2>
+      <p>Ether stores your prompts, bookmarks, preferences, Google Drive sync state, and the latest quota snapshot. The local usage counter uses detected send times and model labels when available. Bookmarks include a conversation title and URL, message identifiers, and a short excerpt of up to 280 characters.</p>
+      <p>If you explicitly save message text as a prompt, that text is stored in the prompt vault and treated like any other saved prompt.</p>
+      <h2>Optional Google Drive backup</h2>
+      <p>After you authorize Google Drive, you can upload manually or download and merge an existing backup. If you also enable automatic upload, prompt or bookmark changes can trigger a background upload. The extension stores its backup in your own Google Drive <code>appDataFolder</code> and uses the Drive API for its own backup file.</p>
+      <p>The backup includes saved prompts and tags, bookmark metadata and excerpts, and supported extension settings. It does not include ChatGPT session credentials, quota snapshots, local send statistics, attachments, screenshots, or raw conversation transcripts. Content you deliberately saved as a prompt is included with the rest of your vault.</p>
+      <p>Ether does not send your data to advertising or analytics services or sell user data.</p>
+      <section class="zh-note" id="zh" lang="zh-CN">
         <h2>中文隐私说明</h2>
-        <p class="summary">ChatGPT以太的核心原则是：只处理功能必需的数据，并尽量把数据留在你的浏览器和你自己的 Google Drive 里。扩展不会读取 cookies，不会读取浏览历史，不申请 all_urls，也不会上传或同步完整 ChatGPT 聊天正文。</p>
-
-        <h2>扩展会读取什么</h2>
-        <p>当你打开 <code>https://chatgpt.com/*</code> 页面时，扩展会读取当前页面中与功能相关的页面结构和消息节点。这些信息只用于生成当前对话时间轴、当前对话搜索、消息定位、收藏消息、保存对话索引、插入提示词和显示诊断信息。</p>
-
-        <h2>本地会保存什么</h2>
-        <ul>
-          <li>提示词库、标签和收藏状态</li>
-          <li>文件夹结构、已保存的对话索引和你的对话备注</li>
-          <li>收藏消息的元数据和短摘要</li>
-          <li>插件设置、时间轴显示状态、浮动面板位置</li>
-          <li>Google Drive 手动同步状态</li>
-        </ul>
-        <p>收藏消息只保存必要定位信息和短摘要，不保存完整消息正文。</p>
-
-        <h2>不会保存或上传什么</h2>
-        <ul>
-          <li>完整 ChatGPT 聊天正文</li>
-          <li>完整助手回复</li>
-          <li>附件、图片、截图或 Canvas 内容</li>
-          <li>大型原始 conversation JSON</li>
-          <li>cookies 或浏览历史</li>
-        </ul>
-
-        <h2>Google Drive 同步</h2>
-        <p>Google Drive 同步是可选的手动功能。只有当你主动授权并点击同步按钮时，扩展才会使用 Google Drive API。同步数据存储在你自己的 Google Drive <code>appDataFolder</code> 中。</p>
-        <p>允许同步的数据包括提示词、文件夹结构、对话索引、备注、收藏消息元数据、插件设置和必要的时间元数据。完整聊天正文、完整助手回复、图片、附件、截图和 Canvas 内容不会被同步。</p>
-
-        <h2>第三方服务</h2>
-        <p>ChatGPT以太不会把你的数据发送给第三方搜索 API、统计分析服务或广告服务。如果你使用 Google Drive 同步，允许同步的数据会在你明确授权并手动操作后发送到 Google Drive。</p>
-
-        <h2>诊断信息</h2>
-        <p>诊断面板只显示扩展运行状态，例如页面识别、conversationId、消息数量、时间轴状态、收藏数量、同步状态和版本号。诊断信息不会自动上传。</p>
-      </div>
+        <p>本说明适用于 ChatGPT以太的当前源码版本。ChatGPT以太是一款独立开发的 Chrome 扩展，用于 ChatGPT 网页端。</p>
+        <h2>ChatGPT 页面和账号数据</h2>
+        <p>扩展读取 <code>chatgpt.com</code> 上当前打开的对话，用于生成时间轴、搜索、定位，以及收藏消息和保存提示词。扩展也会使用 ChatGPT 网页端的内部接口读取当前对话和额度数据。这些请求复用现有的 ChatGPT 登录会话，并发往 <code>chatgpt.com</code>。所用登录凭据保留在页面内存中，不会写入扩展存储或发送到 Google Drive。浏览器可能随同源请求携带 Cookie，扩展不会读取 Cookie 的值，也不会读取浏览历史或申请访问所有网站的权限。</p>
+        <p>当前对话的文本和结构化响应在内存中处理。扩展不会自动遍历历史对话，也不会将历史对话保存为聊天档案。</p>
+        <h2>浏览器本地存储</h2>
+        <p>扩展保存你的提示词、收藏、偏好设置、Google Drive 同步状态和最近的额度快照。本机发送统计使用检测到的发送时间和可用的模型标识。收藏包含对话标题和链接、消息标识，以及最多 280 字符的短摘要。</p>
+        <p>如果你主动把一段消息文字存为提示词，保存的内容会和其他提示词一样进入提示词库。</p>
+        <h2>可选的 Google Drive 备份</h2>
+        <p>授权 Google Drive 后，你可以手动上传或下载并合并备份。如果同时启用自动上传，提示词或收藏变动可能触发后台上传。扩展在你自己的 Google Drive <code>appDataFolder</code> 中保存备份，并通过 Drive API 读写扩展自己的备份文件。</p>
+        <p>备份包含已保存的提示词和标签、收藏元数据和短摘要，以及扩展支持同步的设置。备份不包含 ChatGPT 登录凭据、额度快照、本机发送统计、附件、截图或原始对话记录。你主动存为提示词的对话文字会随提示词库一同备份。</p>
+        <p>扩展不会向广告或统计分析服务发送你的数据，也不会出售用户数据。</p>
+      </section>
     </main>
 
-    <footer>Last updated: 2026-06-18. ChatGPT Ether is not an official OpenAI product and is not affiliated with OpenAI or Google.</footer>
+    <footer>Updated 2026-12-07. ChatGPT Ether is not an official OpenAI product and is not affiliated with OpenAI or Google.</footer>
   </div>
 </body>
 </html>

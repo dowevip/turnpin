@@ -1,23 +1,9 @@
+import type { ChatGPTTimelineNode } from '@/core/types/timeline';
 import { hashString } from '@/core/utils/hash';
 
 import type { ConversationInfo, MessageNodeRef, MessageRole, PageAdapter } from './types';
 
 const CHATGPT_HOSTS = new Set(['chatgpt.com']);
-
-const CHATGPT_TURN_SELECTORS = [
-  '[data-turn="user"][data-turn-id]',
-  '[data-turn="assistant"][data-turn-id]',
-  'article[data-testid^="conversation-turn-"]',
-  '[data-testid^="conversation-turn-"]',
-  '[data-testid*="conversation-turn"]',
-  '[data-testid*="message"]',
-  '[data-message-author-role="user"]',
-  '[data-message-author-role="assistant"]',
-  '[data-message-author-role]',
-  '.markdown',
-  '.prose',
-  'article',
-];
 
 const CHATGPT_TITLE_SELECTORS = [
   '[data-testid="conversation-title"]',
@@ -26,11 +12,11 @@ const CHATGPT_TITLE_SELECTORS = [
 ];
 
 const CHATGPT_INPUT_SELECTORS = [
-  'textarea#prompt-textarea',
-  'textarea[data-testid="prompt-textarea"]',
   '#prompt-textarea[contenteditable="true"]',
   'div.ProseMirror[contenteditable="true"]',
   '[contenteditable="true"][data-testid="prompt-textarea"]',
+  'textarea#prompt-textarea',
+  'textarea[data-testid="prompt-textarea"]',
   'textarea[placeholder*="Message"]',
   '[role="textbox"][contenteditable="true"]',
   '[contenteditable="true"].ProseMirror',
@@ -42,13 +28,23 @@ const CHATGPT_MESSAGE_ANCHOR_ATTR = 'data-cg-voyager-anchor';
 const CHATGPT_TURN_ID_ATTR = 'data-cg-voyager-turn-id';
 const CHATGPT_MESSAGE_ID_ATTR = 'data-cg-voyager-message-id';
 const CHATGPT_MESSAGE_FINGERPRINT_ATTR = 'data-cg-voyager-fingerprint';
-const CHATGPT_MESSAGE_INDEX_ATTR = 'data-cg-voyager-index';
-const CHATGPT_MESSAGE_GLOBAL_INDEX_ATTR = 'data-cg-voyager-global-index';
 const CHATGPT_MESSAGE_ROLE_ATTR = 'data-cg-voyager-role';
-const PERFORMANCE_PREFIX = '[ChatGPT Ether Performance]';
+const CHATGPT_SEARCH_UNIT_SELECTOR = '[data-chatgpt-search-unit-key]';
+const CHATGPT_SEARCH_TURN_SELECTOR = '[data-content-search-turn-key]';
+const CHATGPT_TRANSCRIPT_SELECTOR = '[data-app-action-timeline-scroll]';
+const HIGHLIGHT_CLASS = 'ce-target-highlight';
 const REGISTRY_CACHE_TTL_MS = 80;
+const SEEK_CHECK_INTERVAL_MS = 130;
+const SEEK_STALL_TIMEOUT_MS = 3500;
 
 type ChatGPTInsertMethod = 'textarea' | 'contenteditable' | 'fallback';
+
+export type ChatGPTInsertPromptMode = 'append-or-cursor' | 'replace-slash' | 'replace-all';
+
+export type ChatGPTInsertPromptOptions = {
+  mode?: ChatGPTInsertPromptMode;
+  slashTriggerLength?: number;
+};
 
 export type ChatGPTInsertPromptResult = {
   ok: boolean;
@@ -67,6 +63,12 @@ export type ChatGPTInsertPromptResult = {
   };
 };
 
+export type ChatGPTSlashTrigger = {
+  query: string;
+  triggerLength: number;
+  mode: 'leading' | 'double-slash';
+};
+
 export type ChatGPTTimelineTarget = {
   role?: MessageRole;
   index?: number;
@@ -81,12 +83,14 @@ export type ChatGPTTimelineTarget = {
   searchText?: string;
 };
 
-export type ChatGPTDomUserMessageIndexEntry = {
+export type ChatGPTDomMessageIndexEntry = {
   element: HTMLElement;
+  turnElement: HTMLElement;
   role: MessageRole;
   turnId?: string;
   anchor: string;
   messageId?: string;
+  allMessageIds: string[];
   fingerprint: string;
   index: number;
   roleIndex: number;
@@ -94,29 +98,6 @@ export type ChatGPTDomUserMessageIndexEntry = {
   normalizedText: string;
   snippet: string;
 };
-
-type ChatGPTUserDomIndexCache = {
-  createdAt: number;
-  entries: ChatGPTDomUserMessageIndexEntry[];
-};
-
-type ChatGPTMessageRegistryCache = {
-  createdAt: number;
-  url: string;
-  capturedKey: string;
-  entries: ChatGPTDomUserMessageIndexEntry[];
-};
-
-let userDomIndexCache: ChatGPTUserDomIndexCache | null = null;
-let messageRegistryCache: ChatGPTMessageRegistryCache | null = null;
-
-function performanceLog(label: string, startedAt: number, extra: Record<string, unknown> = {}): void {
-  console.debug(PERFORMANCE_PREFIX, {
-    label,
-    durationMs: Math.round(performance.now() - startedAt),
-    ...extra,
-  });
-}
 
 export type ChatGPTScrollContainerInfo = {
   element: HTMLElement;
@@ -129,29 +110,14 @@ export type ChatGPTScrollContainerInfo = {
   };
 };
 
-export type ChatGPTLocateResult = {
-  found: boolean;
-  method?: ChatGPTUserTurnLocateMethod;
-  element?: HTMLElement;
-  domIndexCount: number;
-  matchedCount: number;
-  ambiguous?: boolean;
-  reason?: string;
-};
-
-export type ChatGPTUserTurnLocateMethod =
-  | 'turnId'
-  | 'cgTurnId'
+export type ChatGPTLocateMethod =
   | 'messageId'
-  | 'cgMessageId'
+  | 'turnId'
   | 'anchor'
-  | 'domIndexGlobal'
-  | 'roleIndex'
   | 'fingerprint'
-  | 'text'
-  | 'index';
+  | 'text';
 
-export type ChatGPTUserTurnLocateRequest = {
+export type ChatGPTMessageLocateRequest = {
   role?: MessageRole;
   turnId?: string;
   messageId?: string;
@@ -160,16 +126,15 @@ export type ChatGPTUserTurnLocateRequest = {
   fingerprint?: string;
   snippet?: string;
   summary?: string;
+  searchText?: string;
   index?: number;
-  domIndexGlobal?: number;
-  roleIndex?: number;
 };
 
-export type ChatGPTUserTurnLocateResult = {
+export type ChatGPTMessageLocateResult = {
   ok: boolean;
   reason: string;
   targetElement?: HTMLElement;
-  method?: ChatGPTUserTurnLocateMethod;
+  method?: ChatGPTLocateMethod;
   ambiguous?: boolean;
   debug: {
     domIndexCount: number;
@@ -179,10 +144,16 @@ export type ChatGPTUserTurnLocateResult = {
     hasAnchor: boolean;
     hasFingerprint: boolean;
     hasSnippet: boolean;
-    hasRoleIndex: boolean;
-    hasDomIndexGlobal: boolean;
   };
 };
+
+type MessageRegistryCache = {
+  createdAt: number;
+  url: string;
+  entries: ChatGPTDomMessageIndexEntry[];
+};
+
+let messageRegistryCache: MessageRegistryCache | null = null;
 
 function getCurrentUrl(): string {
   return typeof location === 'undefined' ? '' : location.href;
@@ -196,17 +167,22 @@ function getSafeDocument(): Document | null {
   return typeof document === 'undefined' ? null : document;
 }
 
-function normalizeSnippet(text: string | null | undefined): string {
-  return String(text || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 160);
+function cssEscape(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, '\\$&');
 }
 
 function normalizeMessageText(text: string | null | undefined): string {
   return String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizeSnippet(text: string | null | undefined, limit = 280): string {
+  const normalized = normalizeMessageText(text);
+  return normalized.length > limit ? `${normalized.slice(0, limit - 3)}...` : normalized;
 }
 
 function classNameSummary(element: Element | null): string {
@@ -235,10 +211,7 @@ function stripChatGPTTitleSuffix(title: string): string {
 function isUsableConversationTitle(title: string): boolean {
   const normalized = title.trim().toLowerCase();
   if (!normalized) return false;
-
-  return !['chatgpt', 'chattrail', 'chatgpt voyager', 'chatgpt voyager 自用版'].includes(
-    normalized,
-  );
+  return !['chatgpt', 'chattrail', 'chatgpt ether', 'chatgpt voyager'].includes(normalized);
 }
 
 function queryFirst(selectors: string[]): HTMLElement | null {
@@ -249,9 +222,10 @@ function queryFirst(selectors: string[]): HTMLElement | null {
     try {
       const found = doc.querySelector<HTMLElement>(selector);
       if (found) return found;
-    } catch {}
+    } catch {
+      // Ignore unsupported selector
+    }
   }
-
   return null;
 }
 
@@ -265,6 +239,10 @@ function describeElement(element: Element | null): string | null {
   return `${element.tagName.toLowerCase()}${id}${className}`;
 }
 
+function uniqueElements(elements: HTMLElement[]): HTMLElement[] {
+  return Array.from(new Set(elements));
+}
+
 function getInputCandidates(): HTMLElement[] {
   const doc = getSafeDocument();
   if (!doc) return [];
@@ -273,23 +251,23 @@ function getInputCandidates(): HTMLElement[] {
   for (const selector of CHATGPT_INPUT_SELECTORS) {
     try {
       candidates.push(...Array.from(doc.querySelectorAll<HTMLElement>(selector)));
-    } catch {}
+    } catch {
+      // Ignore invalid selector
+    }
   }
 
   return uniqueElements(candidates).filter((element) => {
-    const rect = element.getBoundingClientRect();
     const style = window.getComputedStyle(element);
-    if (
-      rect.width === 0 ||
-      rect.height === 0 ||
-      style.display === 'none' ||
-      style.visibility === 'hidden'
-    ) {
-      return false;
-    }
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    const rect = element.getBoundingClientRect();
+    // In jsdom rect is 0x0, so allow if not hidden and connected when running in test environment
+    const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
+    if (!isJsdom && (rect.width === 0 || rect.height === 0)) return false;
 
     if (element instanceof HTMLTextAreaElement) return !element.disabled && !element.readOnly;
-    if (element.isContentEditable) return element.getAttribute('aria-disabled') !== 'true';
+    if (element.isContentEditable || element.getAttribute('contenteditable') === 'true') {
+      return element.getAttribute('aria-disabled') !== 'true';
+    }
     return false;
   });
 }
@@ -315,19 +293,6 @@ function dispatchInputEvents(element: HTMLElement, content: string): void {
 
   try {
     inputEvents.push(
-      new InputEvent('beforeinput', {
-        bubbles: true,
-        cancelable: true,
-        data: content,
-        inputType: 'insertText',
-      }),
-    );
-  } catch {
-    inputEvents.push(new Event('beforeinput', { bubbles: true, cancelable: true }));
-  }
-
-  try {
-    inputEvents.push(
       new InputEvent('input', {
         bubbles: true,
         cancelable: true,
@@ -344,24 +309,189 @@ function dispatchInputEvents(element: HTMLElement, content: string): void {
   for (const event of inputEvents) {
     try {
       element.dispatchEvent(event);
-    } catch {}
+    } catch {
+      // Ignore dispatch errors
+    }
   }
 }
 
 function setTextAreaValue(element: HTMLTextAreaElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-  setter?.call(element, value);
-  element.value = value;
+  if (setter) {
+    setter.call(element, value);
+  } else {
+    element.value = value;
+  }
 }
 
-export function getChatGPTInputText(input: HTMLElement | null = chatgptAdapter.getInputElement()): string {
+export function getChatGPTInputText(
+  input: HTMLElement | null = chatgptAdapter.getInputElement(),
+): string {
   if (!input) return '';
   if (input instanceof HTMLTextAreaElement) return input.value;
-  if (input.isContentEditable) return input.innerText || input.textContent || '';
-  return input.textContent || '';
+  const raw = input.innerText ?? input.textContent ?? '';
+  // ProseMirror empty editor often contains a single trailing newline from <p><br></p>
+  return raw === '\n' ? '' : raw;
 }
 
-export function replaceChatGPTInputText(content: string): ChatGPTInsertPromptResult {
+export function isInsideChatGPTInput(target: EventTarget | null): boolean {
+  const input = chatgptAdapter.getInputElement();
+  return Boolean(input && target instanceof Node && (input === target || input.contains(target)));
+}
+
+function getTextBeforeCursor(input: HTMLElement): string | null {
+  if (input instanceof HTMLTextAreaElement) {
+    const start = input.selectionStart ?? input.value.length;
+    return input.value.slice(0, start);
+  }
+
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.anchorNode) {
+    return getChatGPTInputText(input);
+  }
+  if (!input.contains(selection.anchorNode)) {
+    return null;
+  }
+
+  try {
+    const range = document.createRange();
+    range.setStart(input, 0);
+    range.setEnd(selection.anchorNode, selection.anchorOffset);
+    return range.toString();
+  } catch {
+    return getChatGPTInputText(input);
+  }
+}
+
+export function detectChatGPTSlashTrigger(
+  input: HTMLElement | null = chatgptAdapter.getInputElement(),
+): ChatGPTSlashTrigger | null {
+  if (!input) return null;
+  const beforeCursor = getTextBeforeCursor(input);
+  if (beforeCursor === null) return null;
+
+  const fullText = getChatGPTInputText(input);
+  const trimmedFull = fullText.replace(/\r?\n$/, '');
+  const trimmedBefore = beforeCursor.replace(/\r?\n$/, '');
+
+  // Leading single slash when the editor only contains "/query"
+  const leadingMatch = trimmedBefore.match(/^\/([^\s/]{0,40})$/);
+  if (leadingMatch && trimmedBefore === trimmedFull) {
+    return {
+      query: leadingMatch[1] || '',
+      triggerLength: trimmedBefore.length,
+      mode: 'leading',
+    };
+  }
+
+  // Mid-text double slash "//query" preceded by start-of-string or whitespace (never matches https://)
+  const doubleSlashMatch = beforeCursor.match(/(?:^|\s)(\/\/([^\s/]{0,40}))$/);
+  if (doubleSlashMatch) {
+    const query = doubleSlashMatch[2] || '';
+    return {
+      query,
+      triggerLength: query.length + 2,
+      mode: 'double-slash',
+    };
+  }
+
+  return null;
+}
+
+function tryExecInsertText(content: string): boolean {
+  try {
+    return typeof document.execCommand === 'function'
+      ? document.execCommand('insertText', false, content)
+      : false;
+  } catch {
+    return false;
+  }
+}
+
+function selectTrailingCharsInContentEditable(input: HTMLElement, count: number): boolean {
+  if (count <= 0) return false;
+  const selection = window.getSelection();
+  if (!selection) return false;
+
+  if (
+    selection.rangeCount > 0 &&
+    selection.anchorNode &&
+    input.contains(selection.anchorNode) &&
+    selection.anchorNode.nodeType === Node.TEXT_NODE
+  ) {
+    const textNode = selection.anchorNode as Text;
+    const endOffset = selection.anchorOffset;
+    if (endOffset >= count) {
+      const range = document.createRange();
+      range.setStart(textNode, endOffset - count);
+      range.setEnd(textNode, endOffset);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    }
+  }
+
+  // Fallback: locate the last text node inside input
+  const walker = document.createTreeWalker(input, NodeFilter.SHOW_TEXT);
+  let lastTextNode: Text | null = null;
+  while (walker.nextNode()) {
+    lastTextNode = walker.currentNode as Text;
+  }
+  if (lastTextNode && lastTextNode.data.length >= count) {
+    const end = lastTextNode.data.length;
+    const range = document.createRange();
+    range.setStart(lastTextNode, end - count);
+    range.setEnd(lastTextNode, end);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  }
+
+  return false;
+}
+
+function insertIntoContentEditableFallback(
+  input: HTMLElement,
+  content: string,
+  mode: ChatGPTInsertPromptMode,
+  slashTriggerLength: number,
+): void {
+  const existing = getChatGPTInputText(input);
+  if (mode === 'replace-all' || !existing.trim()) {
+    input.textContent = content;
+    return;
+  }
+
+  if (mode === 'replace-slash' && slashTriggerLength > 0) {
+    const selection = window.getSelection();
+    if (selectTrailingCharsInContentEditable(input, slashTriggerLength) && selection?.rangeCount) {
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      const textNode = document.createTextNode(content);
+      range.insertNode(textNode);
+      range.setStartAfter(textNode);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
+    }
+    const base = existing.slice(0, Math.max(0, existing.length - slashTriggerLength));
+    input.textContent = `${base}${content}`;
+    return;
+  }
+
+  // append-or-cursor fallback without wiping existing draft
+  const separator = existing.endsWith('\n') || existing.endsWith(' ') ? '' : '\n\n';
+  input.textContent = `${existing}${separator}${content}`;
+}
+
+export function insertPromptIntoChatGPTInput(
+  content: string,
+  options: ChatGPTInsertPromptOptions = {},
+): ChatGPTInsertPromptResult {
+  const mode = options.mode ?? 'append-or-cursor';
+  const slashTriggerLength = options.slashTriggerLength ?? 0;
+
   if (!chatgptAdapter.isSupportedPage()) {
     return {
       ok: false,
@@ -379,12 +509,37 @@ export function replaceChatGPTInputText(content: string): ChatGPTInsertPromptRes
     };
   }
 
-  input.focus();
+  const wasFocused = document.activeElement === input || input.contains(document.activeElement);
+  const existingText = getChatGPTInputText(input);
+  const hasExistingText = existingText.trim().length > 0;
 
   if (input instanceof HTMLTextAreaElement) {
-    setTextAreaValue(input, content);
-    input.setSelectionRange(content.length, content.length);
+    input.focus();
+    const start = wasFocused ? (input.selectionStart ?? existingText.length) : existingText.length;
+    const end = wasFocused ? (input.selectionEnd ?? existingText.length) : existingText.length;
+    let nextValue: string;
+    let nextCursor: number;
+
+    if (mode === 'replace-all' || !hasExistingText) {
+      nextValue = content;
+      nextCursor = content.length;
+    } else if (mode === 'replace-slash' && slashTriggerLength > 0) {
+      const replaceStart = Math.max(0, start - slashTriggerLength);
+      nextValue = `${existingText.slice(0, replaceStart)}${content}${existingText.slice(end)}`;
+      nextCursor = replaceStart + content.length;
+    } else if (wasFocused) {
+      nextValue = `${existingText.slice(0, start)}${content}${existingText.slice(end)}`;
+      nextCursor = start + content.length;
+    } else {
+      const sep = existingText.endsWith('\n') ? '' : '\n\n';
+      nextValue = `${existingText}${sep}${content}`;
+      nextCursor = nextValue.length;
+    }
+
+    setTextAreaValue(input, nextValue);
+    input.setSelectionRange(nextCursor, nextCursor);
     dispatchInputEvents(input, content);
+
     return {
       ok: true,
       method: 'textarea',
@@ -393,26 +548,54 @@ export function replaceChatGPTInputText(content: string): ChatGPTInsertPromptRes
     };
   }
 
-  if (input.isContentEditable) {
+  if (input.isContentEditable || input.getAttribute('contenteditable') === 'true') {
     let method: ChatGPTInsertMethod = 'contenteditable';
+    input.focus();
+
+    const selection = window.getSelection();
+    const selectionInsideInput = Boolean(
+      selection &&
+        selection.rangeCount > 0 &&
+        selection.anchorNode &&
+        input.contains(selection.anchorNode),
+    );
+
+    let inserted = false;
     try {
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(input);
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      const inserted = document.execCommand('insertText', false, content);
-      if (!inserted) {
-        method = 'fallback';
-        input.textContent = content;
+      if (mode === 'replace-all' || !hasExistingText) {
+        const range = document.createRange();
+        range.selectNodeContents(input);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        inserted = tryExecInsertText(content);
+      } else if (mode === 'replace-slash' && slashTriggerLength > 0) {
+        if (slashTriggerLength >= existingText.trim().length) {
+          const range = document.createRange();
+          range.selectNodeContents(input);
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          inserted = tryExecInsertText(content);
+        } else if (selectTrailingCharsInContentEditable(input, slashTriggerLength)) {
+          inserted = tryExecInsertText(content);
+        }
+      } else if (selectionInsideInput) {
+        inserted = tryExecInsertText(content);
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(input);
+        range.collapse(false);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        const sep = existingText.endsWith('\n') ? '' : '\n\n';
+        inserted = tryExecInsertText(`${sep}${content}`);
       }
-    } catch (error) {
+    } catch {
+      inserted = false;
+    }
+
+    if (!inserted) {
       method = 'fallback';
-      console.debug('[ChatGPT Ether] contenteditable replace fallback', {
-        contentLength: content.length,
-        error,
-      });
-      input.textContent = content;
+      insertIntoContentEditableFallback(input, content, mode, slashTriggerLength);
     }
 
     dispatchInputEvents(input, content);
@@ -431,86 +614,93 @@ export function replaceChatGPTInputText(content: string): ChatGPTInsertPromptRes
   };
 }
 
-export function insertPromptIntoChatGPTInput(content: string): ChatGPTInsertPromptResult {
-  console.debug('[ChatGPT Ether] insertPrompt requested', { contentLength: content.length });
-
-  if (!chatgptAdapter.isSupportedPage()) {
-    return {
-      ok: false,
-      error: '当前页面不是 ChatGPT。',
-      debug: buildInsertDebug(content),
-    };
-  }
-
-  return replaceChatGPTInputText(content);
-}
-
-function uniqueElements(elements: HTMLElement[]): HTMLElement[] {
-  return Array.from(new Set(elements));
-}
-
-function uniqueMessageElements(elements: HTMLElement[]): HTMLElement[] {
-  const unique = uniqueElements(elements);
-  return unique.filter((element, index) => {
-    const duplicateContainer = unique.some(
-      (other, otherIndex) =>
-        otherIndex !== index &&
-        other !== element &&
-        other.contains(element) &&
-        getRoleFromElement(other) === getRoleFromElement(element),
-    );
-    return !duplicateContainer;
-  });
-}
-
-function closestArticleOrSelf(element: HTMLElement): HTMLElement {
+function closestTurnContainer(element: HTMLElement): HTMLElement {
   return (
+    element.closest<HTMLElement>(CHATGPT_SEARCH_TURN_SELECTOR) ||
     element.closest<HTMLElement>('[data-turn][data-turn-id]') ||
     element.closest<HTMLElement>('article[data-testid^="conversation-turn-"]') ||
     element.closest<HTMLElement>('[data-testid^="conversation-turn-"]') ||
     element.closest<HTMLElement>('article') ||
-    element.closest<HTMLElement>('[data-message-author-role]') ||
     element
   );
 }
 
 function getTurnIdFromElement(element: HTMLElement): string | undefined {
-  const turnElement = element.matches('[data-turn-id]')
-    ? element
-    : element.closest<HTMLElement>('[data-turn-id]');
-  return turnElement?.getAttribute('data-turn-id') || undefined;
+  return (
+    element.closest('[data-turn-id]')?.getAttribute('data-turn-id') ||
+    element.closest(CHATGPT_SEARCH_TURN_SELECTOR)?.getAttribute('data-content-search-turn-key') ||
+    undefined
+  );
 }
 
-function extractReactFiberUserText(element: HTMLElement): string {
-  try {
-    const fiberKey = Object.keys(element).find((key) => key.startsWith('__reactFiber'));
-    const turn = fiberKey
-      ? ((element as unknown as Record<string, unknown>)[fiberKey] as {
-          return?: {
-            memoizedProps?: {
-              turn?: {
-                messages?: Array<{ content?: { parts?: unknown[] } }>;
-              };
-            };
-          };
-        })
-      : null;
-    const parts = turn?.return?.memoizedProps?.turn?.messages?.[0]?.content?.parts;
-    if (!Array.isArray(parts)) return '';
-    return normalizeMessageText(parts.filter((part) => typeof part === 'string').join(' '));
-  } catch {
-    return '';
+function getSearchMessageIds(element: HTMLElement): string[] {
+  return (element.getAttribute('data-chatgpt-search-message-ids') || '')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function getAllMessageIdsInElement(element: HTMLElement): string[] {
+  const ids: string[] = [];
+  const ownId = element.getAttribute('data-message-id');
+  if (ownId) ids.push(ownId);
+  for (const child of Array.from(element.querySelectorAll<HTMLElement>('[data-message-id]'))) {
+    const id = child.getAttribute('data-message-id');
+    if (id && !ids.includes(id)) ids.push(id);
   }
+  return ids;
 }
 
-function getUserTurnText(element: HTMLElement): string {
-  const domText = normalizeMessageText(element.textContent);
-  if (domText) return domText;
-  return extractReactFiberUserText(element);
+function getMessageIdFromElement(element: HTMLElement): string | undefined {
+  const own =
+    element.getAttribute('data-message-id') || element.getAttribute(CHATGPT_MESSAGE_ID_ATTR);
+  if (own) return own;
+
+  if (element.matches(CHATGPT_SEARCH_UNIT_SELECTOR)) {
+    return (
+      element.querySelector('[data-response-body]')?.getAttribute('data-response-body') ||
+      getSearchMessageIds(element)[0]
+    );
+  }
+
+  const all = getAllMessageIdsInElement(element);
+  // In multi-message assistant turns (thinking + reply), the final visible reply is usually last
+  return all[all.length - 1] || getTurnIdFromElement(element) || undefined;
 }
 
-function getAssistantTurnText(element: HTMLElement): string {
-  const clone = element.cloneNode(true) as HTMLElement;
+function getRoleFromElement(element: HTMLElement): MessageRole | null {
+  const searchRole = element.getAttribute('data-chatgpt-search-unit-key')?.split(':').at(-1);
+  if (searchRole === 'user' || searchRole === 'assistant') return searchRole;
+
+  const authorRole =
+    element.getAttribute('data-message-author-role') ||
+    element.closest<HTMLElement>('[data-message-author-role]')?.getAttribute('data-message-author-role');
+  if (authorRole === 'user') return 'user';
+  if (authorRole === 'assistant') return 'assistant';
+
+  const turnRole =
+    element.getAttribute('data-turn') ||
+    element.closest<HTMLElement>('[data-turn]')?.getAttribute('data-turn');
+  if (turnRole === 'user') return 'user';
+  if (turnRole === 'assistant') return 'assistant';
+
+  const childAuthor = element
+    .querySelector<HTMLElement>('[data-message-author-role]')
+    ?.getAttribute('data-message-author-role');
+  if (childAuthor === 'user') return 'user';
+  if (childAuthor === 'assistant') return 'assistant';
+
+  return null;
+}
+
+function extractCleanText(element: HTMLElement, role: MessageRole): string {
+  if (role === 'user') {
+    return normalizeMessageText(
+      (element.querySelector('[data-user-message-bubble]') || element).textContent,
+    );
+  }
+
+  const response = element.querySelector('[data-response-body]') || element;
+  const clone = response.cloneNode(true) as HTMLElement;
   for (const removable of Array.from(
     clone.querySelectorAll(
       [
@@ -520,157 +710,31 @@ function getAssistantTurnText(element: HTMLElement): string {
         'style',
         '[hidden]',
         '[aria-hidden="true"]',
-        '[data-testid*="copy"]',
-        '[data-testid*="edit"]',
-        '[data-testid*="share"]',
-        '[data-testid*="more"]',
-        '[data-testid*="toolbar"]',
-        '[data-testid*="actions"]',
-        '[role="button"]',
         '[role="toolbar"]',
+        'h4[data-conversation-role]',
       ].join(','),
     ),
   )) {
     removable.remove();
   }
 
-  const preferredText = Array.from(
-    clone.querySelectorAll<HTMLElement>(
-      '.markdown, .prose, [data-message-author-role="assistant"]',
-    ),
+  const preferred = Array.from(
+    clone.querySelectorAll<HTMLElement>('.markdown, .prose, [data-message-author-role="assistant"]'),
   )
     .map((node) => normalizeMessageText(node.textContent))
     .filter(Boolean)
     .sort((left, right) => right.length - left.length)[0];
-  const text = normalizeMessageText(preferredText || clone.textContent);
-  if (/^(已思考|思考中|thinking|thought for|searching|正在搜索)/i.test(text)) return '';
+
+  const text = normalizeMessageText(preferred || clone.textContent)
+    .replace(/^已思考\s*\d+\s*秒\s*/i, '')
+    .replace(/^思考中[。.．…\s]*/i, '')
+    .replace(/^thought for \d+\s*(?:s|sec|seconds?)\s*/i, '')
+    .trim();
+
   return text;
 }
 
-function getTurnText(element: HTMLElement, role: MessageRole): string {
-  return role === 'user' ? getUserTurnText(element) : getAssistantTurnText(element);
-}
-
-function getRoleFromElement(element: HTMLElement): MessageRole | null {
-  const turnRole =
-    element.getAttribute('data-turn') ||
-    element.closest<HTMLElement>('[data-turn]')?.getAttribute('data-turn');
-  if (turnRole === 'user') return 'user';
-  if (turnRole === 'assistant') return 'assistant';
-
-  const closestAuthor = element.closest<HTMLElement>('[data-message-author-role]');
-  const authorRole =
-    element.getAttribute('data-message-author-role') ||
-    closestAuthor?.getAttribute('data-message-author-role') ||
-    element
-      .querySelector<HTMLElement>('[data-message-author-role]')
-      ?.getAttribute('data-message-author-role');
-
-  if (authorRole === 'user') return 'user';
-  if (authorRole === 'assistant') return 'assistant';
-
-  const testId = (
-    element.getAttribute('data-testid') ||
-    element.querySelector<HTMLElement>('[data-testid]')?.getAttribute('data-testid') ||
-    ''
-  ).toLowerCase();
-
-  if (testId.includes('user')) return 'user';
-  if (testId.includes('assistant')) return 'assistant';
-
-  const aria = (
-    element.getAttribute('aria-label') ||
-    element.querySelector<HTMLElement>('[aria-label]')?.getAttribute('aria-label') ||
-    ''
-  ).toLowerCase();
-
-  if (aria.includes('user') || aria.includes('you')) return 'user';
-  if (aria.includes('assistant') || aria.includes('chatgpt')) return 'assistant';
-
-  return null;
-}
-
-function getNativeTurnElementsByRole(role: MessageRole): HTMLElement[] {
-  const doc = getSafeDocument();
-  if (!doc) return [];
-
-  return sortByDocumentPosition(
-    Array.from(doc.querySelectorAll<HTMLElement>(`[data-turn="${role}"][data-turn-id]`)).map(
-      (element) => ({
-        element,
-        role,
-        anchor: element.getAttribute(CHATGPT_MESSAGE_ANCHOR_ATTR) || '',
-        snippet: normalizeSnippet(role === 'user' ? getUserTurnText(element) : element.textContent),
-      }),
-    ),
-  ).map((node) => node.element);
-}
-
-function getTurnElementsByRole(role: MessageRole): HTMLElement[] {
-  const doc = getSafeDocument();
-  if (!doc) return [];
-
-  const matches: HTMLElement[] = [];
-  matches.push(...getNativeTurnElementsByRole(role));
-
-  for (const selector of CHATGPT_TURN_SELECTORS) {
-    try {
-      for (const element of Array.from(doc.querySelectorAll<HTMLElement>(selector))) {
-        const resolvedRole = getRoleFromElement(element);
-        if (resolvedRole === role) matches.push(closestArticleOrSelf(element));
-      }
-    } catch {}
-  }
-
-  return uniqueMessageElements(matches).filter((element) =>
-    role === 'user'
-      ? Boolean(getTurnIdFromElement(element) || getUserTurnText(element))
-      : Boolean(getTurnIdFromElement(element) || getAssistantTurnText(element)),
-  );
-}
-
-function sortByDocumentPosition(nodes: MessageNodeRef[]): MessageNodeRef[] {
-  return [...nodes].sort((left, right) => {
-    if (left.element === right.element) return 0;
-    const position = left.element.compareDocumentPosition(right.element);
-    return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-  });
-}
-
-function findMessageElementByAnchor(anchor: string): HTMLElement | null {
-  const doc = getSafeDocument();
-  if (!doc) return null;
-
-  return (
-    Array.from(doc.querySelectorAll<HTMLElement>(`[${CHATGPT_MESSAGE_ANCHOR_ATTR}]`)).find(
-      (element) => element.getAttribute(CHATGPT_MESSAGE_ANCHOR_ATTR) === anchor,
-    ) || null
-  );
-}
-
-function findMessageElementByAttribute(attribute: string, value: string): HTMLElement | null {
-  const doc = getSafeDocument();
-  if (!doc || !value) return null;
-
-  return (
-    Array.from(doc.querySelectorAll<HTMLElement>(`[${attribute}]`)).find(
-      (element) => element.getAttribute(attribute) === value,
-    ) || null
-  );
-}
-
-function getMessageIdFromElement(element: HTMLElement): string | undefined {
-  return (
-    element.getAttribute(CHATGPT_MESSAGE_ID_ATTR) ||
-    element.getAttribute('data-message-id') ||
-    element.getAttribute('data-turn-id') ||
-    element.querySelector<HTMLElement>('[data-message-id]')?.getAttribute('data-message-id') ||
-    element.querySelector<HTMLElement>('[data-turn-id]')?.getAttribute('data-turn-id') ||
-    undefined
-  );
-}
-
-function fingerprintText(text: string): string {
+export function fingerprintText(text: string): string {
   const normalized = normalizeMessageText(text).slice(0, 160).toLowerCase();
   let hash = 2166136261;
   for (let index = 0; index < normalized.length; index += 1) {
@@ -680,312 +744,370 @@ function fingerprintText(text: string): string {
   return (hash >>> 0).toString(36);
 }
 
-function parseCapturedAnchor(anchor: string): { messageId?: string; fingerprint?: string } {
-  if (!anchor.startsWith('chatgpt-captured:')) return {};
-  const parts = anchor.split(':');
-  const messageId = parts.length >= 4 ? parts[2] : parts[1];
-  const fingerprint = parts.length >= 4 ? parts[3] : parts[2];
-  return {
-    messageId: messageId && messageId !== 'no-message-id' ? messageId : undefined,
-    fingerprint,
-  };
+function sortByDocumentPosition<T extends { element: HTMLElement }>(items: T[]): T[] {
+  return [...items].sort((left, right) => {
+    if (left.element === right.element) return 0;
+    const position = left.element.compareDocumentPosition(right.element);
+    return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
 }
 
-function getCapturedNodeLookup(capturedNodes: ChatGPTTimelineTarget[] = []): {
-  byTurnId: Map<string, ChatGPTTimelineTarget>;
-  byFingerprint: Map<string, ChatGPTTimelineTarget>;
-  byMessageId: Map<string, ChatGPTTimelineTarget>;
-  byAnchor: Map<string, ChatGPTTimelineTarget>;
-} {
-  const byTurnId = new Map<string, ChatGPTTimelineTarget>();
-  const byFingerprint = new Map<string, ChatGPTTimelineTarget>();
-  const byMessageId = new Map<string, ChatGPTTimelineTarget>();
-  const byAnchor = new Map<string, ChatGPTTimelineTarget>();
-  const fingerprintCounts = new Map<string, number>();
+function isRendered(element: HTMLElement): boolean {
+  return (
+    element.isConnected && !element.closest('[hidden]') && (element.checkVisibility?.() ?? true)
+  );
+}
 
-  for (const node of capturedNodes) {
-    if (node.turnId) byTurnId.set(node.turnId, node);
-    if (node.messageId) byMessageId.set(node.messageId, node);
-    if (node.messageAnchor) byAnchor.set(node.messageAnchor, node);
-    if (node.fingerprint) {
-      fingerprintCounts.set(node.fingerprint, (fingerprintCounts.get(node.fingerprint) || 0) + 1);
-    }
+function collectDomMessageElements(): Array<{
+  element: HTMLElement;
+  turnElement: HTMLElement;
+  role: MessageRole;
+}> {
+  const doc = getSafeDocument();
+  if (!doc) return [];
+
+  const result: Array<{ element: HTMLElement; turnElement: HTMLElement; role: MessageRole }> = [];
+  const seenElements = new Set<HTMLElement>();
+  const coveredTurns = new Set<HTMLElement>();
+
+  const authorNodes = Array.from(
+    doc.querySelectorAll<HTMLElement>(
+      `${CHATGPT_SEARCH_UNIT_SELECTOR}, [data-message-author-role="user"], [data-message-author-role="assistant"]`,
+    ),
+  );
+
+  for (const el of authorNodes) {
+    const searchUnit = el.closest(CHATGPT_SEARCH_UNIT_SELECTOR);
+    if ((searchUnit && searchUnit !== el) || !isRendered(el)) continue;
+    const role = getRoleFromElement(el);
+    if (!role) continue;
+    const turnElement = closestTurnContainer(el);
+    seenElements.add(el);
+    coveredTurns.add(turnElement);
+    result.push({ element: el, turnElement, role });
   }
 
-  for (const node of capturedNodes) {
-    if (node.fingerprint && fingerprintCounts.get(node.fingerprint) === 1) {
-      byFingerprint.set(node.fingerprint, node);
-    }
+  // 2. Fallback: turns without inner [data-message-author-role]
+  const fallbackTurns = Array.from(
+    doc.querySelectorAll<HTMLElement>(
+      '[data-turn="user"], [data-turn="assistant"], article[data-testid^="conversation-turn-"]',
+    ),
+  );
+  for (const turn of fallbackTurns) {
+    if (coveredTurns.has(turn) || seenElements.has(turn) || !isRendered(turn)) continue;
+    const role = getRoleFromElement(turn);
+    if (!role) continue;
+    seenElements.add(turn);
+    coveredTurns.add(turn);
+    result.push({ element: turn, turnElement: turn, role });
   }
 
-  return { byTurnId, byFingerprint, byMessageId, byAnchor };
-}
-
-export function indexChatGPTUserMessageDom(
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTDomUserMessageIndexEntry[] {
-  return indexChatGPTMessageDom('user', capturedNodes);
-}
-
-export function indexChatGPTAssistantMessageDom(
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTDomUserMessageIndexEntry[] {
-  return indexChatGPTMessageDom('assistant', capturedNodes);
-}
-
-function getRegistryCacheKey(capturedNodes: ChatGPTTimelineTarget[]): string {
-  const first = capturedNodes[0];
-  const last = capturedNodes[capturedNodes.length - 1];
-  return [
-    capturedNodes.length,
-    first?.turnId || first?.messageId || first?.messageAnchor || '',
-    last?.turnId || last?.messageId || last?.messageAnchor || '',
-  ].join(':');
-}
-
-function getMessageCandidates(): Array<{ element: HTMLElement; role: MessageRole }> {
-  const candidates: Array<{ element: HTMLElement; role: MessageRole }> = [];
-  for (const role of ['user', 'assistant'] as const) {
-    for (const element of getTurnElementsByRole(role)) {
-      candidates.push({ element, role });
-    }
-  }
-
-  const byElement = new Map<HTMLElement, MessageRole>();
-  for (const candidate of candidates) {
-    if (!byElement.has(candidate.element)) byElement.set(candidate.element, candidate.role);
-  }
-
-  return sortByDocumentPosition(
-    Array.from(byElement.entries()).map(([element, role]) => ({
-      element,
-      role,
-      anchor: '',
-      snippet: '',
-    })),
-  ).map((node) => ({ element: node.element, role: node.role }));
+  return sortByDocumentPosition(result);
 }
 
 export function buildChatGPTMessageRegistry(
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTDomUserMessageIndexEntry[] {
-  const cacheKey = getRegistryCacheKey(capturedNodes);
+  _capturedNodes: ChatGPTTimelineTarget[] = [],
+  bypassCache = false,
+): ChatGPTDomMessageIndexEntry[] {
   if (
+    !bypassCache &&
     messageRegistryCache &&
     messageRegistryCache.url === getCurrentUrl() &&
-    messageRegistryCache.capturedKey === cacheKey &&
     performance.now() - messageRegistryCache.createdAt < REGISTRY_CACHE_TTL_MS
   ) {
     return messageRegistryCache.entries;
   }
 
-  const startedAt = performance.now();
-  const capturedByRole = {
-    user: getCapturedNodeLookup(capturedNodes.filter((node) => !node.role || node.role === 'user')),
-    assistant: getCapturedNodeLookup(
-      capturedNodes.filter((node) => !node.role || node.role === 'assistant'),
-    ),
-  };
   const roleCounts: Record<MessageRole, number> = { user: 0, assistant: 0 };
-  const entries = getMessageCandidates()
-    .map(({ element, role }, globalIndex) => {
-      roleCounts[role] += 1;
-      const roleIndex = roleCounts[role];
-      const normalizedText = getTurnText(element, role);
-      const fingerprint = fingerprintText(normalizedText);
-      const turnId = getTurnIdFromElement(element);
-      const messageId = getMessageIdFromElement(element);
-      const lookups = capturedByRole[role];
-      const captured =
-        (turnId ? lookups.byTurnId.get(turnId) : undefined) ||
-        (messageId ? lookups.byMessageId.get(messageId) : undefined) ||
-        lookups.byFingerprint.get(fingerprint);
-      const finalTurnId = turnId || captured?.turnId;
-      const finalMessageId = messageId || captured?.messageId;
-      const existingAnchor = element.getAttribute(CHATGPT_MESSAGE_ANCHOR_ATTR) || '';
-      const finalAnchor =
-        captured?.messageAnchor ||
-        existingAnchor ||
-        (finalTurnId
-          ? `chatgpt-turn:${finalTurnId}`
-          : `chatgpt:${role}:${hashString(finalMessageId || fingerprint || String(globalIndex))}:${
-              globalIndex + 1
-            }`);
+  const rawItems = collectDomMessageElements();
+  const entries: ChatGPTDomMessageIndexEntry[] = [];
 
-      element.setAttribute(CHATGPT_MESSAGE_GLOBAL_INDEX_ATTR, String(globalIndex + 1));
-      element.setAttribute(CHATGPT_MESSAGE_INDEX_ATTR, String(roleIndex));
-      element.setAttribute(CHATGPT_MESSAGE_ROLE_ATTR, role);
-      if (finalTurnId) element.setAttribute(CHATGPT_TURN_ID_ATTR, finalTurnId);
-      element.setAttribute(CHATGPT_MESSAGE_FINGERPRINT_ATTR, fingerprint);
-      element.setAttribute(CHATGPT_MESSAGE_ANCHOR_ATTR, finalAnchor);
-      if (finalMessageId) element.setAttribute(CHATGPT_MESSAGE_ID_ATTR, finalMessageId);
+  for (let globalIndex = 0; globalIndex < rawItems.length; globalIndex += 1) {
+    const { element, turnElement, role } = rawItems[globalIndex];
+    const normalizedText = extractCleanText(element, role);
+    const turnId = getTurnIdFromElement(turnElement) || getTurnIdFromElement(element);
+    const messageId = getMessageIdFromElement(element);
+    const allMessageIds = uniqueStrings([
+      ...(messageId ? [messageId] : []),
+      ...(element.matches(CHATGPT_SEARCH_UNIT_SELECTOR)
+        ? getSearchMessageIds(element)
+        : getAllMessageIdsInElement(turnElement)),
+    ]);
 
-      return {
-        element,
-        role,
-        turnId: finalTurnId,
-        anchor: finalAnchor,
-        messageId: finalMessageId,
-        fingerprint,
-        index: roleIndex,
-        roleIndex,
-        domIndexGlobal: globalIndex + 1,
-        normalizedText,
-        snippet: normalizeSnippet(normalizedText),
-      };
-    })
-    .filter((entry) => entry.normalizedText || entry.turnId || entry.messageId);
+    if (!normalizedText && !messageId && !turnId) continue;
 
-  console.debug('[ChatGPT Ether Timeline] registry built', {
-    total: entries.length,
-    user: entries.filter((entry) => entry.role === 'user').length,
-    assistant: entries.filter((entry) => entry.role === 'assistant').length,
-  });
-  performanceLog('DOM 消息 registry 构建耗时', startedAt, {
-    count: entries.length,
-    captured: capturedNodes.length,
-  });
+    roleCounts[role] += 1;
+    const roleIndex = roleCounts[role];
+    const fingerprint = fingerprintText(normalizedText);
+    const existingAnchor = element.getAttribute(CHATGPT_MESSAGE_ANCHOR_ATTR);
+    const anchor =
+      existingAnchor ||
+      (messageId
+        ? `chatgpt-msg:${role}:${messageId}`
+        : turnId
+          ? `chatgpt-turn:${turnId}`
+          : `chatgpt:${role}:${hashString(fingerprint || String(globalIndex))}`);
+
+    entries.push({
+      element,
+      turnElement,
+      role,
+      turnId,
+      anchor,
+      messageId,
+      allMessageIds,
+      fingerprint,
+      index: roleIndex,
+      roleIndex,
+      domIndexGlobal: globalIndex + 1,
+      normalizedText,
+      snippet: normalizeSnippet(normalizedText),
+    });
+  }
 
   messageRegistryCache = {
     createdAt: performance.now(),
     url: getCurrentUrl(),
-    capturedKey: cacheKey,
     entries,
   };
+
   return entries;
 }
 
-export function indexChatGPTMessageDom(
-  role: MessageRole,
+function uniqueStrings(values: string[]): string[] {
+  return Array.from(new Set(values.filter(Boolean)));
+}
+
+function textSimilarity(left: string, right: string): number {
+  const leftTokens = new Set(
+    left
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((token) => token.length > 1),
+  );
+  const rightTokens = new Set(
+    right
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((token) => token.length > 1),
+  );
+  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
+
+  let overlap = 0;
+  for (const token of leftTokens) {
+    if (rightTokens.has(token)) overlap += 1;
+  }
+  return overlap / Math.min(leftTokens.size, rightTokens.size);
+}
+
+function locateDebug(
+  request: ChatGPTMessageLocateRequest,
+  entries: ChatGPTDomMessageIndexEntry[],
+  matchedCount: number,
+): ChatGPTMessageLocateResult['debug'] {
+  return {
+    domIndexCount: entries.length,
+    matchedCount,
+    hasTurnId: Boolean(request.turnId),
+    hasMessageId: Boolean(request.messageId),
+    hasAnchor: Boolean(request.anchor || request.messageAnchor),
+    hasFingerprint: Boolean(request.fingerprint),
+    hasSnippet: Boolean(request.snippet || request.summary || request.searchText),
+  };
+}
+
+function foundMatch(
+  request: ChatGPTMessageLocateRequest,
+  entries: ChatGPTDomMessageIndexEntry[],
+  targetElement: HTMLElement,
+  method: ChatGPTLocateMethod,
+): ChatGPTMessageLocateResult {
+  return {
+    ok: true,
+    reason: '已定位',
+    targetElement,
+    method,
+    debug: locateDebug(request, entries, 1),
+  };
+}
+
+/**
+ * Pinpoint message locating. NEVER falls back to ordinal roleIndex/domIndexGlobal
+ * so virtualized/unmounted turns never jump to the wrong message.
+ */
+export function locateMessageTurn(
+  request: ChatGPTMessageLocateRequest,
   capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTDomUserMessageIndexEntry[] {
-  const startedAt = performance.now();
-  if (
-    role === 'user' &&
-    capturedNodes.length === 0 &&
-    userDomIndexCache &&
-    performance.now() - userDomIndexCache.createdAt < 350
-  ) {
-    return userDomIndexCache.entries;
+  bypassCache = false,
+): ChatGPTMessageLocateResult {
+  const doc = getSafeDocument();
+  const role = request.role;
+  const { messageId } = request;
+  const allEntries = buildChatGPTMessageRegistry(capturedNodes, bypassCache);
+  const entries = role ? allEntries.filter((entry) => entry.role === role) : allEntries;
+
+  // 1. Direct native [data-message-id] match (exact 1:1 UUID)
+  if (messageId) {
+    if (doc) {
+      const exactEl = Array.from(
+        doc.querySelectorAll<HTMLElement>(`[data-message-id="${cssEscape(messageId)}"]`),
+      ).find(isRendered);
+      if (exactEl) {
+        return foundMatch(request, entries, exactEl, 'messageId');
+      }
+    }
+    const byMsgId = entries.filter(
+      (entry) => entry.messageId === messageId || entry.allMessageIds.includes(messageId),
+    );
+    if (byMsgId.length === 1) {
+      return foundMatch(request, entries, byMsgId[0].element, 'messageId');
+    }
   }
 
-  const indexed = buildChatGPTMessageRegistry(capturedNodes).filter((entry) => entry.role === role);
+  // A mounted search unit with its own IDs cannot stand in for an unmounted message.
+  const fallbackEntries = !messageId
+    ? entries
+    : entries.filter(
+        (entry) =>
+          !entry.element.matches(CHATGPT_SEARCH_UNIT_SELECTOR) || !entry.allMessageIds.length,
+      );
 
-  console.debug('[ChatGPT Ether Timeline] DOM 消息索引完成', {
-    role,
-    domMessages: indexed.length,
-    registry: true,
-  });
-  performanceLog('DOM 扫描耗时', startedAt, {
-    role,
-    count: indexed.length,
-    captured: capturedNodes.length,
-  });
-
-  if (role === 'user' && capturedNodes.length === 0) {
-    userDomIndexCache = { createdAt: performance.now(), entries: indexed };
+  // 2. Native turn ID or current transcript turn key
+  if (request.turnId) {
+    if (doc) {
+      const turnEl = Array.from(
+        doc.querySelectorAll<HTMLElement>(`[data-turn-id="${cssEscape(request.turnId)}"]`),
+      ).find(isRendered);
+      if (turnEl) {
+        const innerRoleEl = role
+          ? turnEl.querySelector<HTMLElement>(`[data-message-author-role="${role}"]`)
+          : null;
+        return foundMatch(request, entries, innerRoleEl || turnEl, 'turnId');
+      }
+    }
+    const byTurnId = fallbackEntries.filter((entry) => entry.turnId === request.turnId);
+    if (byTurnId.length === 1) {
+      return foundMatch(request, entries, byTurnId[0].element, 'turnId');
+    }
   }
-  return indexed;
+
+  // 3. Exact anchor match
+  const anchor = request.anchor || request.messageAnchor || '';
+  if (anchor) {
+    const byAnchor = entries.filter((entry) => entry.anchor === anchor);
+    if (byAnchor.length === 1) {
+      return foundMatch(request, entries, byAnchor[0].element, 'anchor');
+    }
+  }
+
+  // 4. Unique fingerprint match among mounted entries of the same role
+  const rawTargetText = normalizeMessageText(
+    request.searchText || request.snippet || request.summary || '',
+  ).replace(/\.\.\.$/, '');
+  const targetFingerprint =
+    request.fingerprint || (rawTargetText ? fingerprintText(rawTargetText) : '');
+
+  if (targetFingerprint) {
+    const byFp = fallbackEntries.filter((entry) => entry.fingerprint === targetFingerprint);
+    if (byFp.length === 1) {
+      return foundMatch(request, entries, byFp[0].element, 'fingerprint');
+    }
+  }
+
+  // 4b. Prefix containment fallback (works for CJK text without spaces)
+  if (rawTargetText.length >= 4) {
+    const prefix = rawTargetText.slice(0, 32).toLowerCase();
+    const byPrefix = fallbackEntries.filter((entry) =>
+      entry.normalizedText.toLowerCase().includes(prefix),
+    );
+    if (byPrefix.length === 1) {
+      return foundMatch(request, entries, byPrefix[0].element, 'text');
+    }
+  }
+
+  // 5. Strong normalized text match among mounted entries of the same role
+  if (rawTargetText && rawTargetText.length >= 6) {
+    const lowerTarget = rawTargetText.toLowerCase();
+    const threshold = role === 'assistant' ? 0.8 : 0.7;
+    const scored = fallbackEntries
+      .map((entry) => {
+        const lowerEntry = entry.normalizedText.toLowerCase();
+        const contains =
+          lowerEntry.includes(lowerTarget) ||
+          (lowerEntry.length >= 16 && lowerTarget.includes(lowerEntry));
+        const score = contains ? 1 : textSimilarity(lowerTarget, lowerEntry);
+        return { entry, score };
+      })
+      .filter((item) => item.score >= threshold)
+      .sort((left, right) => right.score - left.score);
+
+    const best = scored[0];
+    const second = scored[1];
+    if (best && (!second || best.score - second.score >= 0.12)) {
+      return foundMatch(request, entries, best.entry.element, 'text');
+    }
+  }
+
+  return {
+    ok: false,
+    reason: '未在当前已渲染区域找到匹配消息',
+    debug: locateDebug(request, entries, 0),
+  };
+}
+
+/**
+ * Inside a tall message (especially a multi-screen AI response), locate the exact
+ * paragraph/list-item/code-block matching the user's search query or starred snippet.
+ */
+export function findBestMatchingBlock(
+  container: HTMLElement,
+  queryOrSnippet?: string,
+): HTMLElement {
+  const normalizedQuery = normalizeMessageText(queryOrSnippet).replace(/\.\.\.$/, '').toLowerCase();
+  if (!normalizedQuery || normalizedQuery.length < 2) return container;
+
+  const blocks = Array.from(
+    container.querySelectorAll<HTMLElement>('p, li, pre, h1, h2, h3, h4, blockquote, tr'),
+  );
+  if (blocks.length === 0) return container;
+
+  // Prefer exact substring match of the query (or first 60 chars of a long snippet)
+  const probe = normalizedQuery.length > 60 ? normalizedQuery.slice(0, 60) : normalizedQuery;
+  let bestBlock: HTMLElement | null = null;
+  let bestScore = 0;
+
+  for (const block of blocks) {
+    const text = normalizeMessageText(block.textContent).toLowerCase();
+    if (!text) continue;
+
+    if (text.includes(probe)) {
+      // Prefer the most specific (shortest) matching block
+      const specificityBonus = 1 / Math.max(1, text.length);
+      const score = 10 + specificityBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestBlock = block;
+      }
+      continue;
+    }
+
+    const sim = textSimilarity(probe, text);
+    if (sim >= 0.65 && sim > bestScore) {
+      bestScore = sim;
+      bestBlock = block;
+    }
+  }
+
+  return bestBlock || container;
 }
 
 function isScrollableElement(element: HTMLElement): boolean {
   const style = window.getComputedStyle(element);
   const overflowY = style.overflowY;
   return (
-    (overflowY === 'auto' || overflowY === 'scroll') &&
-    element.scrollHeight > element.clientHeight + 24
+    (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+    element.scrollHeight > element.clientHeight + 16
   );
-}
-
-function getScrollableAncestors(element: HTMLElement): HTMLElement[] {
-  const ancestors: HTMLElement[] = [];
-  let parent = element.parentElement;
-  while (parent && parent !== document.body.parentElement) {
-    if (isScrollableElement(parent)) ancestors.push(parent);
-    parent = parent.parentElement;
-  }
-  return ancestors;
-}
-
-function scrollContainerDebug(element: HTMLElement): ChatGPTScrollContainerInfo['debug'] {
-  return {
-    tagName: element.tagName.toLowerCase(),
-    className: classNameSummary(element),
-    scrollTop: Math.round(getContainerScrollTop(element)),
-    scrollHeight: Math.round(element.scrollHeight),
-    clientHeight: Math.round(element.clientHeight),
-  };
-}
-
-export function getChatGPTMainScrollContainer(
-  entries: ChatGPTDomUserMessageIndexEntry[] = indexChatGPTUserMessageDom(),
-): ChatGPTScrollContainerInfo {
-  const doc = getSafeDocument();
-  const candidates: HTMLElement[] = [];
-  const scrollingElement = doc?.scrollingElement;
-  if (scrollingElement instanceof HTMLElement) candidates.push(scrollingElement);
-
-  for (const selector of ['main', '[role="main"]']) {
-    try {
-      candidates.push(...Array.from(document.querySelectorAll<HTMLElement>(selector)));
-    } catch {}
-  }
-
-  for (const entry of entries) {
-    candidates.push(...getScrollableAncestors(entry.element));
-  }
-
-  try {
-    for (const element of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-      if (isScrollableElement(element)) candidates.push(element);
-    }
-  } catch {}
-
-  const uniqueCandidates = uniqueElements(candidates).filter((candidate) => {
-    if (candidate.scrollHeight <= candidate.clientHeight + 24) return false;
-    if (entries.length === 0) return true;
-    return entries.some(
-      (entry) => candidate === entry.element || candidate.contains(entry.element),
-    );
-  });
-
-  const element =
-    uniqueCandidates.sort((left, right) => right.scrollHeight - left.scrollHeight)[0] ||
-    (scrollingElement instanceof HTMLElement ? scrollingElement : document.documentElement);
-  const debug = scrollContainerDebug(element);
-  console.debug('[ChatGPT Ether] 时间轴滚动容器', debug);
-  return { element, debug };
-}
-
-export function getChatGPTScrollMetrics(container: ChatGPTScrollContainerInfo): {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  atTop: boolean;
-  atBottom: boolean;
-} {
-  const { element } = container;
-  const scrollTop = getContainerScrollTop(element);
-  const scrollHeight = element.scrollHeight;
-  const clientHeight = element.clientHeight || window.innerHeight;
-  return {
-    scrollTop,
-    scrollHeight,
-    clientHeight,
-    atTop: scrollTop <= 2,
-    atBottom: scrollTop + clientHeight >= scrollHeight - 2,
-  };
-}
-
-export function scrollChatGPTContainerBy(
-  container: ChatGPTScrollContainerInfo,
-  delta: number,
-): void {
-  scrollContainerTo(container.element, getContainerScrollTop(container.element) + delta, 'auto');
-}
-
-export function scrollChatGPTContainerToTop(container: ChatGPTScrollContainerInfo): void {
-  scrollContainerTo(container.element, 0, 'auto');
 }
 
 function isDocumentScrollElement(element: HTMLElement): boolean {
@@ -1013,11 +1135,43 @@ function scrollContainerTo(
     window.scrollTo({ top: nextTop, behavior });
     return;
   }
-  element.scrollTo({ top: nextTop, behavior });
+  if (typeof element.scrollTo === 'function') {
+    element.scrollTo({ top: nextTop, behavior });
+  } else {
+    element.scrollTop = nextTop;
+  }
 }
 
-function getContainerViewportTop(element: HTMLElement): number {
-  return isDocumentScrollElement(element) ? 0 : element.getBoundingClientRect().top;
+export function getChatGPTMainScrollContainer(
+  entries: ChatGPTDomMessageIndexEntry[] = buildChatGPTMessageRegistry(),
+): ChatGPTScrollContainerInfo {
+  const doc = getSafeDocument();
+  const transcript = Array.from(
+    doc?.querySelectorAll<HTMLElement>(CHATGPT_TRANSCRIPT_SELECTOR) ?? [],
+  ).find((element) => element.clientHeight > 0 && isRendered(element));
+  const seed =
+    entries[0]?.turnElement ||
+    entries[0]?.element ||
+    Array.from(doc?.querySelectorAll<HTMLElement>('main') ?? []).find(isRendered) ||
+    doc?.body ||
+    null;
+
+  const element =
+    transcript ||
+    (seed && (findScrollableAncestor(seed) || (isScrollableElement(seed) && seed))) ||
+    (doc?.scrollingElement instanceof HTMLElement ? doc.scrollingElement : doc?.documentElement) ||
+    document.documentElement;
+
+  return {
+    element,
+    debug: {
+      tagName: element.tagName.toLowerCase(),
+      className: classNameSummary(element),
+      scrollTop: Math.round(getContainerScrollTop(element)),
+      scrollHeight: Math.round(element.scrollHeight),
+      clientHeight: Math.round(element.clientHeight || window.innerHeight),
+    },
+  };
 }
 
 function getFocusOffset(container: HTMLElement): number {
@@ -1032,389 +1186,180 @@ function getFocusOffset(container: HTMLElement): number {
       if (style.position !== 'fixed' && style.position !== 'sticky') continue;
       const rect = element.getBoundingClientRect();
       if (rect.top <= 8 && rect.bottom > 0 && rect.bottom < window.innerHeight / 2) {
-        stickyOffset = Math.max(stickyOffset, rect.bottom + 12);
+        stickyOffset = Math.max(stickyOffset, rect.bottom + 16);
       }
     }
-  } catch {}
+  } catch {
+    // Ignore header inspection errors
+  }
 
-  return Math.max(stickyOffset, 72);
+  return Math.max(stickyOffset, 84);
 }
 
 function getPreciseTargetTop(target: HTMLElement, container: HTMLElement): number {
   const targetRect = target.getBoundingClientRect();
-  const containerTop = getContainerViewportTop(container);
+  const containerTop = isDocumentScrollElement(container)
+    ? 0
+    : container.getBoundingClientRect().top;
   return (
     targetRect.top - containerTop + getContainerScrollTop(container) - getFocusOffset(container)
   );
 }
 
-function waitForAnimationFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+export function highlightChatGPTMessageElement(element: HTMLElement): void {
+  element.classList.remove(HIGHLIGHT_CLASS);
+  // Force reflow so rapid consecutive jumps re-trigger the animation cleanly
+  void element.offsetWidth;
+  element.classList.add(HIGHLIGHT_CLASS);
+  window.setTimeout(() => element.classList.remove(HIGHLIGHT_CLASS), 2000);
 }
 
-async function waitForStableTurnLayout(
-  target: HTMLElement,
-  container: HTMLElement,
-  timeout = 1600,
-): Promise<void> {
-  const startedAt = performance.now();
-  let stableFrames = 0;
-  let previous: {
-    scrollTop: number;
-    scrollHeight: number;
-    targetTop: number;
-  } | null = null;
-
-  while (performance.now() - startedAt < timeout) {
-    await waitForAnimationFrame();
-    const current = {
-      scrollTop: Math.round(getContainerScrollTop(container)),
-      scrollHeight: Math.round(container.scrollHeight),
-      targetTop: Math.round(getPreciseTargetTop(target, container)),
-    };
-    const stable =
-      previous &&
-      Math.abs(previous.scrollTop - current.scrollTop) <= 1 &&
-      Math.abs(previous.scrollHeight - current.scrollHeight) <= 1 &&
-      Math.abs(previous.targetTop - current.targetTop) <= 2;
-    stableFrames = stable ? stableFrames + 1 : 0;
-    if (stableFrames >= 3) return;
-    previous = current;
-  }
-}
-
-function textSimilarity(left: string, right: string): number {
-  const leftTokens = new Set(
-    left
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((token) => token.length > 1),
-  );
-  const rightTokens = new Set(
-    right
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((token) => token.length > 1),
-  );
-  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
-
-  let overlap = 0;
-  for (const token of leftTokens) {
-    if (rightTokens.has(token)) overlap += 1;
-  }
-  return overlap / Math.min(leftTokens.size, rightTokens.size);
-}
-
-function targetText(target: ChatGPTTimelineTarget): string {
-  return normalizeMessageText(target.searchText || target.snippet || target.summary || '').replace(
-    /\.\.\.$/,
-    '',
-  );
-}
-
-function locatorLog(
-  role: MessageRole,
-  method: ChatGPTUserTurnLocateMethod | 'miss' | 'ambiguous',
-  result: 'hit' | 'miss' | 'ambiguous',
-): void {
-  console.debug('[ChatGPT Ether Timeline]', {
-    role,
-    method,
-    result,
-  });
-}
-
-function locateDebug(
-  request: ChatGPTUserTurnLocateRequest,
-  entries: ChatGPTDomUserMessageIndexEntry[],
-  matchedCount: number,
-): ChatGPTUserTurnLocateResult['debug'] {
-  return {
-    domIndexCount: entries.length,
-    matchedCount,
-    hasTurnId: Boolean(request.turnId),
-    hasMessageId: Boolean(request.messageId),
-    hasAnchor: Boolean(request.anchor || request.messageAnchor),
-    hasFingerprint: Boolean(request.fingerprint),
-    hasSnippet: Boolean(request.snippet || request.summary),
-    hasRoleIndex: Boolean(request.roleIndex),
-    hasDomIndexGlobal: Boolean(request.domIndexGlobal),
-  };
-}
-
-function foundUserTurn(
-  request: ChatGPTUserTurnLocateRequest,
-  entries: ChatGPTDomUserMessageIndexEntry[],
-  targetElement: HTMLElement,
-  method: ChatGPTUserTurnLocateMethod,
-  matchedCount = 1,
-): ChatGPTUserTurnLocateResult {
-  return {
-    ok: true,
-    reason: '已定位',
-    targetElement,
-    method,
-    debug: locateDebug(request, entries, matchedCount),
-  };
-}
-
-function failedMessageTurn(
-  request: ChatGPTUserTurnLocateRequest,
-  entries: ChatGPTDomUserMessageIndexEntry[],
-  reason: string,
-  matchedCount = 0,
-  ambiguous = false,
-): ChatGPTUserTurnLocateResult {
-  return {
-    ok: false,
-    reason,
-    ambiguous,
-    debug: locateDebug(request, entries, matchedCount),
-  };
-}
-
-function uniqueRegistryMatch(
-  request: ChatGPTUserTurnLocateRequest,
-  entries: ChatGPTDomUserMessageIndexEntry[],
-  matches: ChatGPTDomUserMessageIndexEntry[],
-  method: ChatGPTUserTurnLocateMethod,
-): ChatGPTUserTurnLocateResult | null {
-  if (matches.length === 1) {
-    locatorLog(request.role || 'user', method, 'hit');
-    return foundUserTurn(request, entries, matches[0].element, method);
-  }
-  if (matches.length > 1) {
-    locatorLog(request.role || 'user', method, 'ambiguous');
-    return failedMessageTurn(request, entries, '定位结果存在多个候选', matches.length, true);
+function findScrollableAncestor(element: HTMLElement): HTMLElement | null {
+  let cursor = element.parentElement;
+  while (cursor && cursor !== document.documentElement) {
+    if (isScrollableElement(cursor)) return cursor;
+    cursor = cursor.parentElement;
   }
   return null;
 }
 
-function chooseStrongTextMatch(
-  role: MessageRole,
-  entries: ChatGPTDomUserMessageIndexEntry[],
-  targetNormalized: string,
-): { entry: ChatGPTDomUserMessageIndexEntry; score: number; method: ChatGPTUserTurnLocateMethod } | null {
-  const threshold = role === 'assistant' ? 0.82 : 0.62;
-  const matches = entries
-    .map((entry) => {
-      const contains =
-        entry.normalizedText.includes(targetNormalized) ||
-        targetNormalized.includes(entry.normalizedText);
-      const similarity = textSimilarity(targetNormalized, entry.normalizedText);
-      return {
-        entry,
-        score: contains ? 1 : similarity,
-        method: contains ? ('text' as const) : ('fingerprint' as const),
-      };
-    })
-    .filter((item) => item.score >= threshold)
-    .sort((left, right) => right.score - left.score);
-
-  const best = matches[0];
-  if (!best) return null;
-  const second = matches[1];
-  if (role === 'assistant' && second && best.score - second.score < 0.18) return null;
-  return best;
+function isElementInViewport(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  return rect.bottom > 40 && rect.top < window.innerHeight - 40;
 }
 
-export function locateMessageTurn(
-  request: ChatGPTUserTurnLocateRequest,
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTUserTurnLocateResult {
-  const role = request.role || 'user';
-  const entries = buildChatGPTMessageRegistry(capturedNodes).filter((entry) => entry.role === role);
-  const anchor = request.anchor || request.messageAnchor || '';
-  const targetNormalized = normalizeMessageText(request.snippet || request.summary || '').replace(
-    /\.\.\.$/,
-    '',
-  );
-  const targetFingerprint =
-    request.fingerprint || (targetNormalized ? fingerprintText(targetNormalized) : '');
-  let matchedCount = 0;
+export async function scrollChatGPTMessageIntoView(
+  element: HTMLElement,
+  cancelled = () => false,
+): Promise<void> {
+  // Prefer the real scroll parent of the target itself; fall back to heuristics
+  const containerEl =
+    findScrollableAncestor(element) ?? getChatGPTMainScrollContainer().element;
+  const targetTop = getPreciseTargetTop(element, containerEl);
+  scrollContainerTo(containerEl, targetTop, 'smooth');
 
-  if (request.turnId) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.turnId === request.turnId),
-      'turnId',
-    );
-    if (result) return result;
-  }
-
-  if (request.messageId) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.messageId === request.messageId),
-      'messageId',
-    );
-    if (result) return result;
-  }
-
-  if (anchor) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.anchor === anchor),
-      'anchor',
-    );
-    if (result) return result;
-  }
-
-  if (typeof request.roleIndex === 'number' && request.roleIndex > 0) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.roleIndex === request.roleIndex),
-      'roleIndex',
-    );
-    if (result) return result;
-  }
-
-  if (typeof request.domIndexGlobal === 'number' && request.domIndexGlobal > 0) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.domIndexGlobal === request.domIndexGlobal),
-      'domIndexGlobal',
-    );
-    if (result) return result;
-  }
-
-  if (targetFingerprint) {
-    const fingerprintMatches = entries.filter((entry) => entry.fingerprint === targetFingerprint);
-    matchedCount = fingerprintMatches.length;
-    const result = uniqueRegistryMatch(request, entries, fingerprintMatches, 'fingerprint');
-    if (result) return result;
-  }
-
-  if (targetNormalized) {
-    const strongMatch = chooseStrongTextMatch(role, entries, targetNormalized);
-    if (strongMatch) {
-      locatorLog(role, strongMatch.method, 'hit');
-      return foundUserTurn(request, entries, strongMatch.entry.element, strongMatch.method, 1);
-    }
-    const possibleMatches = entries.filter(
-      (entry) =>
-        entry.normalizedText.includes(targetNormalized) ||
-        targetNormalized.includes(entry.normalizedText) ||
-        textSimilarity(targetNormalized, entry.normalizedText) >= (role === 'assistant' ? 0.72 : 0.6),
-    );
-    matchedCount = possibleMatches.length;
-    if (role === 'assistant' && possibleMatches.length > 1) {
-      locatorLog(role, 'ambiguous', 'ambiguous');
-      return failedMessageTurn(request, entries, '定位结果存在多个相似助手消息', matchedCount, true);
+  // 2-pass stabilization to counter lazy image / code-block height shifts
+  for (const delayMs of [200, 460]) {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, delayMs));
+    if (cancelled() || !element.isConnected) return;
+    const correctedTop = getPreciseTargetTop(element, containerEl);
+    if (Math.abs(correctedTop - getContainerScrollTop(containerEl)) > 16) {
+      scrollContainerTo(containerEl, correctedTop, 'auto');
     }
   }
 
-  if (typeof request.index === 'number' && request.index > 0) {
-    const result = uniqueRegistryMatch(
-      request,
-      entries,
-      entries.filter((entry) => entry.roleIndex === request.index),
-      'index',
-    );
-    if (result) return result;
+  // Last resort: native scrollIntoView if the computed scroll did not bring it into view
+  if (element.isConnected && !isElementInViewport(element)) {
+    console.warn('[ChatGPT Ether] computed scroll had no effect, using scrollIntoView', {
+      container: describeElement(containerEl),
+    });
+    element.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
+}
+
+function getMountedChronologicalRange(
+  allNodes: ChatGPTTimelineNode[],
+): { min: number; max: number } | null {
+  if (allNodes.length === 0) return null;
+  const byMessageId = new Map<string, number>();
+  const byTurnId = new Map<string, number>();
+  const byFingerprint = new Map<string, number>();
+  const fpCount = new Map<string, number>();
+
+  for (const node of allNodes) {
+    if (node.messageId) byMessageId.set(node.messageId, node.index);
+    if (node.turnId) byTurnId.set(node.turnId, node.index);
+    if (node.fingerprint) {
+      const key = `${node.role}:${node.fingerprint}`;
+      fpCount.set(key, (fpCount.get(key) || 0) + 1);
+    }
+  }
+  for (const node of allNodes) {
+    if (node.fingerprint) {
+      const key = `${node.role}:${node.fingerprint}`;
+      if (fpCount.get(key) === 1) byFingerprint.set(key, node.index);
+    }
   }
 
-  locatorLog(role, 'miss', 'miss');
-  return {
-    ok: false,
-    reason: role === 'user' ? '未找到匹配的用户消息' : '未找到匹配的助手消息',
-    debug: locateDebug(request, entries, matchedCount),
+  const indices: number[] = [];
+  for (const entry of buildChatGPTMessageRegistry([], true)) {
+    const idx =
+      (entry.messageId && byMessageId.get(entry.messageId)) ||
+      entry.allMessageIds.map((id) => byMessageId.get(id)).find((v): v is number => v !== undefined) ||
+      (entry.turnId && byTurnId.get(entry.turnId)) ||
+      byFingerprint.get(`${entry.role}:${entry.fingerprint}`);
+    if (typeof idx === 'number') indices.push(idx);
+  }
+
+  if (indices.length === 0) return null;
+  return { min: Math.min(...indices), max: Math.max(...indices) };
+}
+
+export async function seekAndScrollToTimelineNode(
+  target: ChatGPTMessageLocateRequest,
+  allNodes: ChatGPTTimelineNode[] = [],
+  options: {
+    highlightQuery?: string;
+    onProgress?: (direction: 'up' | 'down', waitingForPage: boolean) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<boolean> {
+  const conversationPath = location.pathname;
+  const cancelled = () => Boolean(options.signal?.aborted || location.pathname !== conversationPath);
+  const focusAndHighlight = async (el: HTMLElement): Promise<boolean> => {
+    const queryForBlock = options.highlightQuery || target.snippet || target.summary;
+    const focusEl = findBestMatchingBlock(el, queryForBlock);
+    await scrollChatGPTMessageIntoView(focusEl, cancelled);
+    if (cancelled() || !focusEl.isConnected) return false;
+    highlightChatGPTMessageElement(focusEl);
+    return true;
   };
-}
 
-export function locateUserTurn(
-  request: ChatGPTUserTurnLocateRequest,
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTUserTurnLocateResult {
-  return locateMessageTurn({ ...request, role: 'user' }, capturedNodes);
-}
+  if (cancelled()) return false;
+  const direct = locateMessageTurn(target, allNodes, true);
+  if (direct.targetElement && await focusAndHighlight(direct.targetElement)) return true;
 
-export function locateChatGPTUserTimelineTarget(
-  target: ChatGPTTimelineTarget,
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTLocateResult {
-  const result = locateUserTurn(
-    {
-      turnId: target.turnId,
-      messageId: target.messageId,
-      anchor: target.messageAnchor,
-      fingerprint: target.fingerprint,
-      summary: targetText(target),
-      index: target.index,
-      roleIndex: target.roleIndex,
-      domIndexGlobal: target.domIndexGlobal,
-    },
-    capturedNodes,
-  );
+  const { element: transcript } = getChatGPTMainScrollContainer();
+  const range = getMountedChronologicalRange(allNodes);
+  let direction: -1 | 1 = -1;
+  let canReverse = true;
+  if (range && target.index && (target.index < range.min || target.index > range.max)) {
+    direction = target.index < range.min ? -1 : 1;
+    canReverse = false;
+  }
 
-  return {
-    found: result.ok,
-    method: result.method,
-    element: result.targetElement,
-    domIndexCount: result.debug.domIndexCount,
-    matchedCount: result.debug.matchedCount,
-    ambiguous: result.ambiguous,
-    reason: result.reason,
-  };
-}
+  let lastProgressAt = performance.now();
+  while (transcript.isConnected && !cancelled()) {
+    const top = getContainerScrollTop(transcript);
+    const height = transcript.scrollHeight;
+    const viewport = transcript.clientHeight || window.innerHeight;
+    const maxTop = Math.max(0, height - viewport);
+    const nextTop = Math.min(maxTop, Math.max(0, top + direction * Math.round(viewport * 0.85)));
+    const atBoundary = Math.abs(nextTop - top) < 1;
+    options.onProgress?.(direction < 0 ? 'up' : 'down', atBoundary);
 
-export function locateChatGPTTimelineTarget(
-  target: ChatGPTTimelineTarget,
-  capturedNodes: ChatGPTTimelineTarget[] = [],
-): ChatGPTLocateResult {
-  const result = locateMessageTurn(
-    {
-      role: target.role || 'user',
-      turnId: target.turnId,
-      messageId: target.messageId,
-      anchor: target.messageAnchor,
-      fingerprint: target.fingerprint,
-      summary: targetText(target),
-      index: target.index,
-      roleIndex: target.roleIndex,
-      domIndexGlobal: target.domIndexGlobal,
-    },
-    capturedNodes,
-  );
+    if (!atBoundary) scrollContainerTo(transcript, nextTop, 'instant');
 
-  return {
-    found: result.ok,
-    method: result.method,
-    element: result.targetElement,
-    domIndexCount: result.debug.domIndexCount,
-    matchedCount: result.debug.matchedCount,
-    ambiguous: result.ambiguous,
-    reason: result.reason,
-  };
-}
+    // At the current top ChatGPT can prepend a page and move scrollTop to preserve the view.
+    // Keep checking in the same direction while the transcript is making progress.
+    await new Promise<void>((resolve) => window.setTimeout(resolve, SEEK_CHECK_INTERVAL_MS));
+    if (cancelled() || !transcript.isConnected) return false;
+    const located = locateMessageTurn(target, allNodes, true);
+    if (located.targetElement && await focusAndHighlight(located.targetElement)) return true;
 
-export function highlightChatGPTMessageElement(element: HTMLElement): void {
-  element.classList.add('cg-voyager-message-highlight');
-  window.setTimeout(() => element.classList.remove('cg-voyager-message-highlight'), 1500);
-}
-
-export async function scrollChatGPTMessageIntoView(element: HTMLElement): Promise<void> {
-  const entries = [
-    ...indexChatGPTUserMessageDom(),
-    ...indexChatGPTAssistantMessageDom(),
-  ];
-  const container = getChatGPTMainScrollContainer(entries);
-  await waitForStableTurnLayout(element, container.element);
-
-  const targetTop = getPreciseTargetTop(element, container.element);
-  scrollContainerTo(container.element, targetTop, 'smooth');
-
-  window.setTimeout(() => {
-    const correctionTop = getPreciseTargetTop(element, container.element);
-    if (Math.abs(correctionTop - getContainerScrollTop(container.element)) > 12) {
-      scrollContainerTo(container.element, correctionTop, 'auto');
+    const moved = Math.abs(getContainerScrollTop(transcript) - top) > 1;
+    const resized = Math.abs(transcript.scrollHeight - height) > 1;
+    if (moved || resized) {
+      lastProgressAt = performance.now();
+    } else if (performance.now() - lastProgressAt >= SEEK_STALL_TIMEOUT_MS) {
+      if (!canReverse) break;
+      canReverse = false;
+      direction = direction < 0 ? 1 : -1;
+      lastProgressAt = performance.now();
     }
-  }, 420);
+  }
+
+  return false;
 }
 
 export const chatgptAdapter: PageAdapter = {
@@ -1429,12 +1374,12 @@ export const chatgptAdapter: PageAdapter = {
   },
 
   getConversationTitle(): string | null {
-    const documentTitle = normalizeSnippet(getSafeDocument()?.title);
+    const documentTitle = normalizeSnippet(getSafeDocument()?.title, 160);
     const cleanedDocumentTitle = documentTitle ? stripChatGPTTitleSuffix(documentTitle) : '';
     if (isUsableConversationTitle(cleanedDocumentTitle)) return cleanedDocumentTitle;
 
     const titleEl = queryFirst(CHATGPT_TITLE_SELECTORS);
-    const cleanedDomTitle = stripChatGPTTitleSuffix(normalizeSnippet(titleEl?.textContent));
+    const cleanedDomTitle = stripChatGPTTitleSuffix(normalizeSnippet(titleEl?.textContent, 160));
     return isUsableConversationTitle(cleanedDomTitle) ? cleanedDomTitle : null;
   },
 
@@ -1448,18 +1393,21 @@ export const chatgptAdapter: PageAdapter = {
   },
 
   getUserMessageNodes(): HTMLElement[] {
-    return getTurnElementsByRole('user');
+    return buildChatGPTMessageRegistry()
+      .filter((entry) => entry.role === 'user')
+      .map((entry) => entry.element);
   },
 
   getAssistantMessageNodes(): HTMLElement[] {
-    return getTurnElementsByRole('assistant');
+    return buildChatGPTMessageRegistry()
+      .filter((entry) => entry.role === 'assistant')
+      .map((entry) => entry.element);
   },
 
   getMessageNodes(): MessageNodeRef[] {
-    const startedAt = performance.now();
-    const userNodes = indexChatGPTUserMessageDom().map((entry) => ({
+    return buildChatGPTMessageRegistry().map((entry) => ({
       element: entry.element,
-      role: 'user' as const,
+      role: entry.role,
       anchor: entry.anchor,
       snippet: entry.snippet,
       turnId: entry.turnId,
@@ -1467,27 +1415,8 @@ export const chatgptAdapter: PageAdapter = {
       fingerprint: entry.fingerprint,
       roleIndex: entry.roleIndex,
       domIndexGlobal: entry.domIndexGlobal,
+      normalizedText: entry.normalizedText,
     }));
-    const assistantNodes = indexChatGPTAssistantMessageDom().map((entry) => ({
-      element: entry.element,
-      role: 'assistant' as const,
-      anchor: entry.anchor,
-      snippet: entry.snippet,
-      turnId: entry.turnId,
-      messageId: entry.messageId,
-      fingerprint: entry.fingerprint,
-      roleIndex: entry.roleIndex,
-      domIndexGlobal: entry.domIndexGlobal,
-    }));
-
-    const sortedNodes = sortByDocumentPosition([...userNodes, ...assistantNodes]);
-    performanceLog('DOM 扫描耗时', startedAt, {
-      role: 'all',
-      count: sortedNodes.length,
-      user: userNodes.length,
-      assistant: assistantNodes.length,
-    });
-    return sortedNodes;
   },
 
   getInputElement(): HTMLElement | null {
@@ -1499,32 +1428,10 @@ export const chatgptAdapter: PageAdapter = {
   },
 
   scrollToMessage(anchor: string): boolean {
-    const captured = parseCapturedAnchor(anchor);
-    const role = anchor.includes(':assistant:') ? 'assistant' : 'user';
-    const result = locateChatGPTTimelineTarget({
-      role,
-      messageAnchor: anchor,
-      messageId: captured.messageId,
-      fingerprint: captured.fingerprint,
-    });
-    if (!result.found || !result.element) {
-      console.debug('[ChatGPT Ether] 时间轴定位结果', {
-        found: false,
-        domIndexCount: result.domIndexCount,
-        matchedCount: result.matchedCount,
-        url: getCurrentUrl(),
-      });
-      return false;
-    }
-
-    void scrollChatGPTMessageIntoView(result.element);
-    highlightChatGPTMessageElement(result.element);
-    console.debug('[ChatGPT Ether] 时间轴定位结果', {
-      found: true,
-      method: result.method,
-      domIndexCount: result.domIndexCount,
-      matchedCount: result.matchedCount,
-    });
+    const located = locateMessageTurn({ messageAnchor: anchor }, [], true);
+    if (!located.ok || !located.targetElement) return false;
+    void scrollChatGPTMessageIntoView(located.targetElement);
+    highlightChatGPTMessageElement(located.targetElement);
     return true;
   },
 
@@ -1534,14 +1441,13 @@ export const chatgptAdapter: PageAdapter = {
 
     const turnId = getTurnIdFromElement(messageElement);
     const messageId = getMessageIdFromElement(messageElement);
-    const fingerprint = fingerprintText(
-      role === 'user' ? getUserTurnText(messageElement) : messageElement.textContent || '',
-    );
-    const explicitId = messageElement.id || messageElement.getAttribute('data-testid') || messageId;
-    const basis = turnId || explicitId || fingerprint || String(index);
-    const anchor = turnId
-      ? `chatgpt-turn:${turnId}`
-      : `chatgpt:${role}:${hashString(basis)}:${index}`;
+    const fingerprint = fingerprintText(extractCleanText(messageElement, role));
+    const anchor = messageId
+      ? `chatgpt-msg:${role}:${messageId}`
+      : turnId
+        ? `chatgpt-turn:${turnId}`
+        : `chatgpt:${role}:${hashString(fingerprint || String(index))}`;
+
     if (turnId) messageElement.setAttribute(CHATGPT_TURN_ID_ATTR, turnId);
     if (messageId) messageElement.setAttribute(CHATGPT_MESSAGE_ID_ATTR, messageId);
     messageElement.setAttribute(CHATGPT_MESSAGE_FINGERPRINT_ATTR, fingerprint);

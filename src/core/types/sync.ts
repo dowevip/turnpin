@@ -1,4 +1,3 @@
-import type { ChatGPTConversationIndex, ChatGPTFolder } from './conversation';
 import type { ChatGPTPromptVaultItem } from './prompt';
 import type { ChatGPTStarredMessage } from './starred';
 
@@ -68,8 +67,11 @@ export type ChatGPTSyncSource = 'chatgpt-ether';
 export type ChatGPTSyncSettings = {
   timelineVisible?: boolean;
   timelineWidth?: number;
-  timelineHeight?: number;
-  collapsedFolderIds?: string[];
+  timelinePinned?: boolean;
+  quotaPillVisible?: boolean;
+  slashTriggerEnabled?: boolean;
+  hoverActionsEnabled?: boolean;
+  themeMode?: 'auto' | 'light' | 'dark';
 };
 
 export type ChatGPTSyncTimeMetadata = Record<string, never>;
@@ -80,8 +82,8 @@ export interface ChatGPTSyncPayload {
   source: ChatGPTSyncSource;
   data: {
     prompts: ChatGPTPromptVaultItem[];
-    folders: ChatGPTFolder[];
-    conversations: ChatGPTConversationIndex[];
+    folders?: unknown[];
+    conversations?: unknown[];
     starredMessages: ChatGPTStarredMessage[];
     settings: ChatGPTSyncSettings;
     timeMetadata: ChatGPTSyncTimeMetadata;
@@ -100,8 +102,6 @@ export interface ChatGPTSyncImportResult {
   backupKey?: string;
   restoredCounts: {
     prompts: number;
-    folders: number;
-    conversations: number;
     starredMessages: number;
   };
 }
