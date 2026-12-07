@@ -15,33 +15,25 @@
   <meta property="og:title" content="Privacy Policy - ChatGPT Ether / ChatGPT以太" />
   <meta property="og:description" content="ChatGPT Ether does not read cookies or browsing history, does not request all_urls, and does not sync full ChatGPT conversation transcripts." />
   <meta property="og:url" content="https://chatgpt-ether.shuspace.cn/privacy.html" />
-  <style>
-    :root { --bg:#fbfaff; --surface:#fff; --text:#202332; --muted:#667085; --border:#e7e4f8; --accent:#7c6ff6; --accent-soft:#f4f2ff; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
-    a { color:var(--accent); text-decoration:none; }
-    .wrap { width:min(900px, calc(100% - 40px)); margin:0 auto; padding:32px 0 56px; }
-    header { display:flex; justify-content:space-between; gap:16px; align-items:center; padding:0 0 24px; }
-    .brand { font-weight:750; }
-    nav { display:flex; gap:16px; flex-wrap:wrap; color:var(--muted); font-size:14px; }
-    main { background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:34px; box-shadow:0 20px 60px rgba(61,54,92,.1); }
-    h1 { margin:0 0 8px; font-size:38px; line-height:1.1; }
-    h2 { margin:30px 0 10px; font-size:22px; }
-    p, li { color:var(--muted); }
-    ul { padding-left:22px; }
-    .lang { color:var(--muted); margin:0 0 22px; }
-    .zh-note { border-top:1px solid var(--border); margin-top:34px; padding-top:4px; }
-    footer { color:var(--muted); font-size:13px; padding:22px 0 0; }
-  </style>
+  <meta name="theme-color" content="#111019" />
+  <link rel="icon" href="./assets/ether-icon.png" type="image/png" />
+  <link rel="stylesheet" href="./assets/ether.css" />
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">ChatGPT Ether / ChatGPT以太</div>
-      <nav><a href="./">Home</a><a href="https://github.com/dowevip/chatgpt-ether">GitHub</a></nav>
-    </header>
-
-    <main>
+  <header class="site-header">
+    <div class="shell bar">
+      <a class="brand" href="./">
+        <img src="./assets/ether-icon.png" alt="" width="32" height="32" />
+        ChatGPT Ether
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="./">Home</a>
+        <a href="https://github.com/dowevip/chatgpt-ether">GitHub</a>
+      </nav>
+      <a class="language-link" href="#zh" lang="zh-CN">简体中文</a>
+    </div>
+  </header>
+  <main class="shell policy">
       <h1>Privacy notice</h1>
       <p class="lang"><strong>English</strong> · <a href="#zh">简体中文</a></p>
       <p>This notice describes the current source version of ChatGPT Ether, an independent Chrome extension for the ChatGPT web app.</p>
@@ -69,9 +61,11 @@
         <p>备份包含已保存的提示词和标签、收藏元数据和短摘要，以及扩展支持同步的设置。备份不包含 ChatGPT 登录凭据、额度快照、本机发送统计、附件、截图或原始对话记录。你主动存为提示词的对话文字会随提示词库一同备份。</p>
         <p>扩展不会向广告或统计分析服务发送你的数据，也不会出售用户数据。</p>
       </section>
-    </main>
-
-    <footer>Updated 2026-12-07. ChatGPT Ether is not an official OpenAI product and is not affiliated with OpenAI or Google.</footer>
-  </div>
+  </main>
+  <footer class="site-footer">
+    <div class="shell bar">
+      <p>Updated 2026-12-07. ChatGPT Ether is independent of OpenAI and Google.</p>
+    </div>
+  </footer>
 </body>
 </html>

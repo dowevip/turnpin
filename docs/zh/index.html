@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111019" />
+    <title>ChatGPT以太 — 对话时间轴、提示词库与收藏</title>
+    <meta
+      name="description"
+      content="在 ChatGPT 长对话里搜索并跳转，用键盘调用提示词，收藏重要消息。适用于 Chrome 的独立扩展。"
+    />
+    <link rel="canonical" href="https://chatgpt-ether.shuspace.cn/zh/" />
+    <link rel="alternate" hreflang="en" href="https://chatgpt-ether.shuspace.cn/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://chatgpt-ether.shuspace.cn/zh/" />
+    <link rel="alternate" hreflang="x-default" href="https://chatgpt-ether.shuspace.cn/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ChatGPT以太 — 对话时间轴、提示词库与收藏" />
+    <meta
+      property="og:description"
+      content="在 ChatGPT 长对话里搜索并跳转，用键盘调用提示词，收藏重要消息。适用于 Chrome 的独立扩展。"
+    />
+    <meta property="og:url" content="https://chatgpt-ether.shuspace.cn/zh/" />
+    <meta
+      property="og:image"
+      content="https://chatgpt-ether.shuspace.cn/assets/ether-lightfield.webp"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/ether-icon.png" type="image/png" />
+    <link rel="stylesheet" href="../assets/ether.css" />
+    <script src="../assets/ether.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳至正文</a>
+    <header class="site-header">
+      <div class="shell bar">
+        <a class="brand" href="./">
+          <img src="../assets/ether-icon.png" alt="" width="32" height="32" />
+          ChatGPT以太
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="#features">功能</a>
+          <a href="#install">安装</a>
+          <a href="../privacy.html#zh">隐私</a>
+        </nav>
+        <a class="language-link" href="../" hreflang="en" lang="en">English</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="shell hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">适用于 Chrome 的扩展</p>
+            <h1 id="hero-title">长对话里，<br />快速回到重点<span>。</span></h1>
+            <p class="hero-intro">
+              在 ChatGPT 里跳回之前的回复，用键盘调用常用提示词，把值得回看的提问和回答收藏起来。
+            </p>
+            <div class="actions">
+              <a class="button button-primary" href="#install">从源码安装</a>
+              <a class="button button-quiet" href="#timeline-demo">试试时间轴</a>
+            </div>
+          </div>
+
+          <figure class="demo" id="timeline-demo" aria-labelledby="demo-title">
+            <div class="demo-window">
+              <div class="demo-toolbar">
+                <span class="demo-label" id="demo-title">交互演示</span>
+                <span class="demo-topic">发布说明草稿</span>
+              </div>
+              <div class="demo-workspace">
+                <div class="demo-timeline" role="group" aria-label="时间轴">
+                  <p class="demo-heading" aria-hidden="true">时间轴</p>
+                  <div class="demo-steps">
+                    <button
+                      class="timeline-step"
+                      type="button"
+                      aria-controls="turn-0"
+                      aria-pressed="false"
+                      data-turn
+                      disabled
+                    >
+                      <time datetime="10:04">10:04</time>
+                      <span>确定读者关心的事</span>
+                    </button>
+                    <button
+                      class="timeline-step"
+                      type="button"
+                      aria-controls="turn-1"
+                      aria-pressed="true"
+                      data-turn
+                      disabled
+                    >
+                      <time datetime="10:21">10:21</time>
+                      <span>梳理说明草稿</span>
+                    </button>
+                    <button
+                      class="timeline-step"
+                      type="button"
+                      aria-controls="turn-2"
+                      aria-pressed="false"
+                      data-turn
+                      disabled
+                    >
+                      <time datetime="10:46">10:46</time>
+                      <span>发布前核对</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="demo-thread">
+                  <p class="demo-heading">对话</p>
+                  <div class="demo-messages" aria-live="polite" aria-atomic="true">
+                    <div class="demo-message" id="turn-0" hidden>
+                      <p class="message-role">我</p>
+                      <p class="question">如果读者从来没用过这个工具，更新说明应该先讲什么？</p>
+                      <p class="message-role assistant-role">助手</p>
+                      <p class="answer">
+                        <mark>先写他们今天就能试的新功能。</mark
+                        >把安装说明放在第一个示例附近，读者看完就可以动手。
+                      </p>
+                    </div>
+                    <div class="demo-message" id="turn-1">
+                      <p class="message-role">我</p>
+                      <p class="question">用一句话，怎么讲清楚新版时间轴？</p>
+                      <p class="message-role assistant-role">助手</p>
+                      <p class="answer">
+                        <mark>点击较早的消息，直接回到那条回复。</mark
+                        >长对话里，扩展会一边翻找，一边等待 ChatGPT 加载旧消息，找到后高亮对应段落。
+                      </p>
+                    </div>
+                    <div class="demo-message" id="turn-2" hidden>
+                      <p class="message-role">我</p>
+                      <p class="question">发出去之前，还需要检查什么？</p>
+                      <p class="message-role assistant-role">助手</p>
+                      <p class="answer">
+                        <mark>先用干净的 Chrome 配置跑一遍安装步骤。</mark
+                        >再试试键盘快捷键、收藏跳转，以及手机上的说明页面。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>点击时间轴里的时间，跳到示例中的不同消息。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="shell workflow" id="features" aria-labelledby="workflow-title">
+        <h2 id="workflow-title">把常用和重要的内容留下来。</h2>
+        <article class="prompt-feature">
+          <div class="feature-copy">
+            <p class="eyebrow">提示词库</p>
+            <h3>常用提示词，敲一下就能找。</h3>
+            <p>
+              在空输入框输入 /，或用快捷键唤出提示词面板。选择一条插入到光标处，已有草稿会保留。
+            </p>
+            <div class="key-row" aria-label="Alt+K">
+              <kbd aria-hidden="true">Alt</kbd><span aria-hidden="true">+</span
+              ><kbd aria-hidden="true">K</kbd>
+            </div>
+          </div>
+          <div class="palette-art" aria-hidden="true">
+            <div class="palette-search"><span class="search-glyph"></span>搜索已保存的提示词</div>
+            <div class="palette-list">
+              <div class="palette-item current"><span>整理成一页摘要</span><kbd>↵</kbd></div>
+              <div class="palette-item"><span>比较两种方案</span></div>
+              <div class="palette-item"><span>润色初稿</span></div>
+            </div>
+          </div>
+        </article>
+
+        <div class="feature-pair">
+          <article>
+            <h3>收藏值得再看的回复。</h3>
+            <p>既可以收藏 AI 的回答，也可以收藏自己的提问，之后直接回到原对话。</p>
+            <div class="bookmark-preview" aria-hidden="true">
+              <span class="bookmark-glyph">★</span>
+              <div><strong>发布前检查清单</strong><small>已收藏的回答</small></div>
+            </div>
+          </article>
+          <article>
+            <h3>随手看一眼使用额度。</h3>
+            <p>在 ChatGPT 顶部或扩展弹窗中查看可用额度、重置时间和本机发送次数。</p>
+            <div class="quota-preview" aria-hidden="true">
+              <div class="quota-label"><strong>5 小时窗口</strong><span>剩余 68%</span></div>
+              <div class="quota-track"></div>
+              <small>示例数据</small>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="shell closing" id="install" aria-labelledby="install-title">
+        <div class="install-panel">
+          <div>
+            <h2 id="install-title">把以太加到 Chrome。</h2>
+            <p>从 GitHub 构建当前版本，在 Chrome 扩展管理页加载生成的 dist_chrome 目录。</p>
+          </div>
+          <div class="actions">
+            <a
+              class="button button-primary"
+              href="https://github.com/dowevip/chatgpt-ether/blob/main/README.zh-CN.md#从源码安装或更新"
+              >查看构建步骤</a
+            >
+            <a class="button button-quiet" href="https://github.com/dowevip/chatgpt-ether/releases"
+              >历史发布包</a
+            >
+          </div>
+        </div>
+        <div class="backup-note">
+          <p>
+            <strong>默认保存在本地。</strong>提示词和收藏保存在你的浏览器里，也可选择备份到自己的
+            Google Drive。
+          </p>
+          <a href="../privacy.html#zh">隐私</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell bar">
+        <p>独立开发，源代码公开。</p>
+        <div>
+          <a href="https://github.com/dowevip/chatgpt-ether">GitHub</a
+          ><a href="https://github.com/dowevip/chatgpt-ether/blob/main/LICENSE">GPL-3.0</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
