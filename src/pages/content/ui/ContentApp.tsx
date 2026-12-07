@@ -302,6 +302,7 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
       <QuotaStatusBar
         snapshot={quota}
         visible={settings.quotaPillVisible}
+        slashEnabled={settings.slashTriggerEnabled}
         onRefreshQuota={() => requestChatGPTQuotaRefresh(true)}
         onOpenCommandPalette={() => {
           setPrefillPrompt(null);

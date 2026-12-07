@@ -7,6 +7,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 type QuotaStatusBarProps = {
   snapshot: ChatGPTQuotaSnapshot;
   visible: boolean;
+  slashEnabled: boolean;
   onRefreshQuota: () => void;
   onOpenCommandPalette: () => void;
 };
@@ -80,6 +81,7 @@ function renderLimitGroup(item: ChatGPTQuotaLimitItem, lang: 'zh' | 'en') {
 export function QuotaStatusBar({
   snapshot,
   visible,
+  slashEnabled,
   onRefreshQuota,
   onOpenCommandPalette,
 }: QuotaStatusBarProps) {
@@ -149,7 +151,7 @@ export function QuotaStatusBar({
           title={t('paletteOpenHint')}
         >
           <span>{t('cgEntryPromptVault')}</span>
-          <span className="ce-kbd">/</span>
+          <span className="ce-kbd">{slashEnabled ? '//' : 'Alt+K'}</span>
         </button>
       </div>
 
