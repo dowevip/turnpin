@@ -122,7 +122,7 @@ export function Popup() {
                   ],
                   [
                     'slashTriggerEnabled',
-                    language === 'zh' ? '输入框 / 与 // 快捷提示词' : 'Composer / and // prompt trigger',
+                    language === 'zh' ? '输入框 // 快捷提示词' : 'Composer // prompt shortcut',
                   ],
                   [
                     'hoverActionsEnabled',

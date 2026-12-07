@@ -273,19 +273,22 @@ describe('chatgptAdapter', () => {
     expect(match.id).toBe('p2');
   });
 
-  it('detects leading / and mid-text // triggers while ignoring URLs like https://', () => {
+  it('leaves the single-slash command to ChatGPT and detects double slash at the start or in a draft', () => {
     const textarea = document.createElement('textarea');
     textarea.id = 'prompt-textarea';
     document.body.appendChild(textarea);
 
-    // Leading slash
-    textarea.value = '/code';
-    textarea.selectionStart = textarea.value.length;
-    textarea.selectionEnd = textarea.value.length;
+    for (const draft of ['/', '/code', 'Check https://chatgpt.com', 'Check https://']) {
+      textarea.value = draft;
+      textarea.setSelectionRange(draft.length, draft.length);
+      expect(detectChatGPTSlashTrigger(textarea)).toBeNull();
+    }
+
+    textarea.value = '//';
+    textarea.setSelectionRange(2, 2);
     expect(detectChatGPTSlashTrigger(textarea)).toEqual({
-      query: 'code',
-      triggerLength: 5,
-      mode: 'leading',
+      query: '',
+      triggerLength: 2,
     });
 
     // Mid-text double slash
@@ -295,14 +298,7 @@ describe('chatgptAdapter', () => {
     expect(detectChatGPTSlashTrigger(textarea)).toEqual({
       query: 'sum',
       triggerLength: 5,
-      mode: 'double-slash',
     });
-
-    // URL must NOT trigger
-    textarea.value = 'Check https://chatgpt.com';
-    textarea.selectionStart = textarea.value.length;
-    textarea.selectionEnd = textarea.value.length;
-    expect(detectChatGPTSlashTrigger(textarea)).toBeNull();
   });
 
   it('inserts prompts without wiping existing draft text and supports replace-slash mode', () => {

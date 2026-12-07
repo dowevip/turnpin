@@ -103,7 +103,7 @@ export function PromptCommandPalette({
 
   // Inline Slash Menu state
   const [slashTrigger, setSlashTrigger] = useState<ChatGPTSlashTrigger | null>(null);
-  const [slashDismissedText, setSlashDismissedText] = useState<string | null>(null);
+  const [dismissedSlashQuery, setDismissedSlashQuery] = useState<string | null>(null);
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
   const [slashPosition, setSlashPosition] = useState<{ bottom: number; left: number } | null>(null);
 
@@ -138,7 +138,7 @@ export function PromptCommandPalette({
     setSlashSelectedIndex(0);
   }, [slashTrigger?.query]);
 
-  // Listen to ChatGPT composer input for "/" or "//" trigger
+  // Listen for the double-slash shortcut in the ChatGPT composer.
   useEffect(() => {
     if (!slashEnabled) {
       setSlashTrigger(null);
@@ -154,11 +154,10 @@ export function PromptCommandPalette({
       const detected = detectChatGPTSlashTrigger(input);
       if (!detected) {
         setSlashTrigger(null);
-        setSlashDismissedText(null);
+        setDismissedSlashQuery(null);
         return;
       }
-      const signature = `${detected.mode}:${detected.query}`;
-      if (slashDismissedText === signature) return;
+      if (dismissedSlashQuery === detected.query) return;
 
       const rect = input.getBoundingClientRect();
       setSlashPosition({
@@ -195,7 +194,7 @@ export function PromptCommandPalette({
       document.removeEventListener('keyup', handleKeyUp, true);
       document.removeEventListener('focusout', handleBlur, true);
     };
-  }, [slashDismissedText, slashEnabled]);
+  }, [dismissedSlashQuery, slashEnabled]);
 
   const executeInsert = useCallback(
     async (
@@ -231,7 +230,7 @@ export function PromptCommandPalette({
     if (!slashTrigger || slashMatches.length === 0) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || !isInsideChatGPTInput(event.target)) return;
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         event.stopPropagation();
@@ -256,7 +255,7 @@ export function PromptCommandPalette({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setSlashDismissedText(`${slashTrigger.mode}:${slashTrigger.query}`);
+        setDismissedSlashQuery(slashTrigger.query);
         setSlashTrigger(null);
       }
     };

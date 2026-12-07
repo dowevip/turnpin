@@ -410,7 +410,7 @@ export function PromptVaultPanel({ embedded = true, mode = 'quick-access' }: Pro
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
         <span className="text-[11px] text-muted-foreground">
-          {language === 'zh' ? '输入框敲 / 或按 Alt+K 速搜' : 'Type / in chat or press Alt+K'}
+          {language === 'zh' ? '输入框敲 // 或按 Alt+K 速搜' : 'Type // in chat or press Alt+K'}
         </span>
         <div className="flex gap-1.5">
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={handleExport}>

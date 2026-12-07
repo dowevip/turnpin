@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- Reserved `/` for ChatGPT’s native command menu. Ether’s prompt picker now opens with `//` at the start of the composer or after a space.
 - Added support for the current ChatGPT transcript and message identifiers, including exact message and paragraph highlighting.
 - The options page now loads the shared styles and supports light, dark, and automatic themes.
 

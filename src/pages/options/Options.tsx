@@ -34,8 +34,8 @@ const FEATURE_SETTINGS = [
   },
   {
     key: 'slashTriggerEnabled',
-    zh: ['斜杠调用提示词', '在空输入框输入 /，或在句中输入 //。'],
-    en: ['Slash prompts', 'Type / in an empty composer or // within a draft.'],
+    zh: ['双斜杠调用提示词', '在输入框开头或空格后输入 //。'],
+    en: ['Double-slash prompts', 'Type // at the start of the composer or after a space.'],
   },
   {
     key: 'hoverActionsEnabled',

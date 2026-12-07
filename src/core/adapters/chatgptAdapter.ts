@@ -66,7 +66,6 @@ export type ChatGPTInsertPromptResult = {
 export type ChatGPTSlashTrigger = {
   query: string;
   triggerLength: number;
-  mode: 'leading' | 'double-slash';
 };
 
 export type ChatGPTTimelineTarget = {
@@ -370,32 +369,12 @@ export function detectChatGPTSlashTrigger(
   const beforeCursor = getTextBeforeCursor(input);
   if (beforeCursor === null) return null;
 
-  const fullText = getChatGPTInputText(input);
-  const trimmedFull = fullText.replace(/\r?\n$/, '');
-  const trimmedBefore = beforeCursor.replace(/\r?\n$/, '');
+  // ChatGPT owns single slash. Require the start of the text or whitespace so URLs stay literal.
+  const match = beforeCursor.match(/(?:^|\s)\/\/([^\s/]{0,40})$/);
+  if (!match) return null;
 
-  // Leading single slash when the editor only contains "/query"
-  const leadingMatch = trimmedBefore.match(/^\/([^\s/]{0,40})$/);
-  if (leadingMatch && trimmedBefore === trimmedFull) {
-    return {
-      query: leadingMatch[1] || '',
-      triggerLength: trimmedBefore.length,
-      mode: 'leading',
-    };
-  }
-
-  // Mid-text double slash "//query" preceded by start-of-string or whitespace (never matches https://)
-  const doubleSlashMatch = beforeCursor.match(/(?:^|\s)(\/\/([^\s/]{0,40}))$/);
-  if (doubleSlashMatch) {
-    const query = doubleSlashMatch[2] || '';
-    return {
-      query,
-      triggerLength: query.length + 2,
-      mode: 'double-slash',
-    };
-  }
-
-  return null;
+  const query = match[1];
+  return { query, triggerLength: query.length + 2 };
 }
 
 function tryExecInsertText(content: string): boolean {
