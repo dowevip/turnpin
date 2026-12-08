@@ -1,6 +1,6 @@
 {
   "name": "turnpin",
-  "version": "1.0.0-beta",
+  "version": "1.0.0",
   "description": "Search conversations, bookmark replies, and reuse prompts in ChatGPT.",
   "homepage": "https://turnpin.shuspace.cn",
   "keywords": [

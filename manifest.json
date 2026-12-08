@@ -5,7 +5,7 @@
   "short_name": "Turnpin",
   "description": "Search conversations, bookmark replies, and reuse prompts in ChatGPT.",
   "version": "1.0.0",
-  "version_name": "v1.0 beta",
+  "version_name": "v1.0.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs6bXWC1ufHVRdFFxUy7RQtnAfJjaopkjaXMOMRPefW16vni/SkY6O4fIJID4rg5xJjxCGc1pnqqy4KhtUas9PNMwXlxp/hvSep1prWoknGNpWeZkIj9suqwuH8LSCFdq9XNjysK30+Tx+VKsjOf4G7VFXDVomlaoPwRX/4yrEgnho7Bp4/SiWzD7oUicRFtVb8ZvNAhyQo45P6At7Nx9TwSEjPgwDrHs7OmX1zA24efuTIDcuU/0gKljpcONk+wgCC1oraTdbvz1VkmX1g4G/1yPZY+XUs5lQ5dyGT9/gHW62MEkic0FpJLTywklWeYxKd9bnYh5vPu1uLn1JHGkPwIDAQAB",
   "action": {
     "default_popup": "src/pages/popup/index.html",

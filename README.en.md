@@ -9,10 +9,10 @@
 [简体中文](./README.md) · **English**
 
 [![Website](https://img.shields.io/badge/Website-turnpin.shuspace.cn-111019?style=flat-square)](https://turnpin.shuspace.cn/)
-[![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://github.com/dowevip/turnpin/blob/main/README.en.md#install-or-update-from-source)
+[![Latest Release](https://img.shields.io/github/v/release/dowevip/turnpin?style=flat-square&label=Release&color=4285F4)](https://github.com/dowevip/turnpin/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-22c55e?style=flat-square)](./LICENSE)
 
-[Website](https://turnpin.shuspace.cn/) · [Changelog](./CHANGELOG.md) · [Privacy](./PRIVACY.md) · [Releases](https://github.com/dowevip/turnpin/releases)
+[Website](https://turnpin.shuspace.cn/) · [Latest Release](https://github.com/dowevip/turnpin/releases/latest) · [Changelog](./CHANGELOG.md) · [Privacy](./PRIVACY.md)
 
 </div>
 
@@ -36,12 +36,16 @@
 | `⌘ + ⇧ + P` (macOS) / `Ctrl + Shift + P` (Win/Linux) | Toggle the Turnpin prompt & bookmark palette |
 | `/` in composer | ChatGPT’s native command menu (untouched) |
 
-## Install or update from source
+## Install and update
 
-> [!NOTE]
-> This README describes the current code on `main`. GitHub Releases currently hosts the earlier `v1.0.0-beta` archive released under the former name ChatGPT Ether. Build from source to use the latest Turnpin workspace.
+### Option 1: Download from GitHub Releases (Recommended)
 
-### 1. Build
+1. Go to the [latest GitHub Release](https://github.com/dowevip/turnpin/releases/latest), download `turnpin-v1.0.0-chrome.zip`, and unzip it.
+2. Open `chrome://extensions/` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder.
+4. Open or refresh any `chatgpt.com` tab.
+
+### Option 2: Install or update from source
 
 ```bash
 git clone https://github.com/dowevip/turnpin.git
@@ -50,15 +54,9 @@ bun install --frozen-lockfile
 bun run build:chrome
 ```
 
-> Using Node.js / npm instead of Bun? Run `npx --yes bun install --frozen-lockfile` followed by `npm run build:chrome`.
+> Using Node.js / npm instead of Bun? Run `npx --yes bun install --frozen-lockfile` followed by `npm run build:chrome`, then load the generated `dist_chrome` folder in `chrome://extensions/`.
 
-### 2. Load in Chrome
-
-1. Open `chrome://extensions/` and turn on **Developer mode**.
-2. Click **Load unpacked** and select the generated `dist_chrome` folder.
-3. Open or refresh any `chatgpt.com` tab.
-
-### 3. Update an existing installation
+**Update an existing source installation:**
 
 ```bash
 git pull --ff-only
@@ -69,7 +67,7 @@ bun run build:chrome
 Then click **Reload** on the existing Turnpin card in `chrome://extensions/` and refresh open ChatGPT tabs.
 
 > [!TIP]
-> In-place upgrades keep your saved prompts, bookmarks, and Google Drive sync compatibility. Legacy conversation folders, indexes, and notes were retired in this rework—keep a copy of any older backup if you still need them.
+> In-place upgrades keep your saved prompts, bookmarks, and Google Drive sync compatibility. Legacy conversation folders, indexes, and notes were retired in `v1.0.0`—keep a copy of any older backup if you still need them.
 
 ## Backup and privacy
 

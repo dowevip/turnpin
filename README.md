@@ -9,10 +9,10 @@
 **简体中文** · [English](./README.en.md)
 
 [![官网](https://img.shields.io/badge/官网-turnpin.shuspace.cn-111019?style=flat-square)](https://turnpin.shuspace.cn/zh/)
-[![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://github.com/dowevip/turnpin#%E4%BB%8E%E6%BA%90%E7%A0%81%E5%AE%89%E8%A3%85%E6%88%96%E6%9B%B4%E6%96%B0)
+[![最新版本](https://img.shields.io/github/v/release/dowevip/turnpin?style=flat-square&label=Release&color=4285F4)](https://github.com/dowevip/turnpin/releases/latest)
 [![许可证: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-22c55e?style=flat-square)](./LICENSE)
 
-[官网](https://turnpin.shuspace.cn/zh/) · [变更记录](./CHANGELOG.md) · [隐私说明](./PRIVACY.zh-CN.md) · [历史发布包](https://github.com/dowevip/turnpin/releases)
+[官网](https://turnpin.shuspace.cn/zh/) · [下载最新版](https://github.com/dowevip/turnpin/releases/latest) · [变更记录](./CHANGELOG.md) · [隐私说明](./PRIVACY.zh-CN.md)
 
 </div>
 
@@ -36,12 +36,16 @@
 | `⌘ + ⇧ + P`（macOS）/ `Ctrl + Shift + P`（Win/Linux） | 打开 / 关闭句签提示词与收藏面板 |
 | 输入框敲 `/` | 保留给 ChatGPT 原生命令菜单 |
 
-## 从源码安装或更新
+## 安装与更新
 
-> [!NOTE]
-> 本文档对应当前 `main` 分支代码。GitHub Releases 目前保留的是曾以 ChatGPT 以太发布的早期 `v1.0.0-beta` 归档包，如需体验最新句签功能请从源码构建。
+### 方式一：从 GitHub Releases 直接安装（推荐）
 
-### 1. 构建产物
+1. 前往 [GitHub Releases 最新版本](https://github.com/dowevip/turnpin/releases/latest)，下载 `turnpin-v1.0.0-chrome.zip` 并解压。
+2. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
+3. 点击「加载已解压的扩展程序」，选择解压后的目录。
+4. 打开或刷新任意 `chatgpt.com` 页面即可生效。
+
+### 方式二：从源码安装或更新
 
 ```bash
 git clone https://github.com/dowevip/turnpin.git
@@ -50,15 +54,9 @@ bun install --frozen-lockfile
 bun run build:chrome
 ```
 
-> 如果使用 Node.js 和 npm，可以先执行 `npx --yes bun install --frozen-lockfile`，再执行 `npm run build:chrome`。
+> 如果使用 Node.js 和 npm，可以先执行 `npx --yes bun install --frozen-lockfile`，再执行 `npm run build:chrome`。构建完成后在 `chrome://extensions/` 加载生成的 `dist_chrome` 目录。
 
-### 2. 加载到 Chrome
-
-1. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
-2. 点击「加载已解压的扩展程序」，选择生成的 `dist_chrome` 目录。
-3. 打开或刷新任意 `chatgpt.com` 页面即可生效。
-
-### 3. 更新已有安装
+**更新已有源码安装：**
 
 ```bash
 git pull --ff-only
@@ -69,7 +67,7 @@ bun run build:chrome
 随后在 `chrome://extensions/` 中点击句签扩展卡片的「重新加载」，并刷新已打开的 ChatGPT 标签页。
 
 > [!TIP]
-> 原位升级会自动保留已保存的提示词、收藏记录以及 Google Drive 云备份兼容性。旧版文件夹、对话索引与备注功能已在本次重构中下线，如需留存请先保留旧版备份文件。
+> 原位升级会自动保留已保存的提示词、收藏记录以及 Google Drive 云备份兼容性。旧版文件夹、对话索引与备注功能已在 `v1.0.0` 重构中下线，如需留存请先保留旧版备份文件。
 
 ## 备份与隐私
 
