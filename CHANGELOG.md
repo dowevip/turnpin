@@ -5,7 +5,7 @@
 ### Added
 
 - Rebuilt the in-page workspace with a searchable conversation timeline and a keyboard-first prompt and bookmark palette.
-- Added assistant-reply bookmarks, message hover actions, prompt variables, and draft-preserving prompt insertion.
+- Added assistant-reply bookmarks, prompt variables, and draft-preserving prompt insertion.
 - Added a quota indicator and popup overview for available account windows, reset times, and local 3-, 5-, and 24-hour send counts.
 - Rebuilt the settings page with separate views for preferences, prompts, bookmarks, backup and sync, and usage limits.
 

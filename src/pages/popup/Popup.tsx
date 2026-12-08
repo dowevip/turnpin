@@ -27,6 +27,7 @@ export function Popup() {
   const { t, language, setLanguage } = useLanguage();
   const [activeTab, setActiveTab] = useState<PopupTab>('prompts');
   const [settings, setSettings] = useState<ChatGPTExtensionSettings>(DEFAULT_CHATGPT_SETTINGS);
+  const versionLabel = chrome.runtime?.getManifest?.().version_name || 'v1.0 beta';
 
   useEffect(() => {
     if (language !== 'zh' && language !== 'en') {
@@ -40,7 +41,7 @@ export function Popup() {
   }, []);
 
   const toggleSetting = (
-    key: 'timelineVisible' | 'quotaPillVisible' | 'slashTriggerEnabled' | 'hoverActionsEnabled',
+    key: 'timelineVisible' | 'quotaPillVisible' | 'slashTriggerEnabled',
   ) => {
     void updateChatGPTSettings({ [key]: !settings[key] });
   };
@@ -53,7 +54,7 @@ export function Popup() {
           <img src="/icon-32.png" alt="" width={24} height={24} className="size-6 shrink-0" />
           <h1 className="text-[15px] font-semibold tracking-tight">{t('extName')}</h1>
           <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            v2
+            {versionLabel}
           </span>
         </div>
         <div className="flex items-center gap-0.5">
@@ -124,10 +125,6 @@ export function Popup() {
                   [
                     'slashTriggerEnabled',
                     language === 'zh' ? '输入框 // 快捷提示词' : 'Composer // prompt shortcut',
-                  ],
-                  [
-                    'hoverActionsEnabled',
-                    language === 'zh' ? '消息悬浮「收藏 / 存提示词」' : 'Message hover Star / Save button',
                   ],
                 ] as const
               ).map(([key, label]) => (

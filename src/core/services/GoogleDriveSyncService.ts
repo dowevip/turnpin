@@ -218,7 +218,7 @@ export class GoogleDriveSyncService {
 
       const metadata = await this.findAppDataFileMetadata(token, CHATGPT_SYNC_FILE_NAME);
       if (!metadata) {
-        throw new Error('云端未找到 句签同步数据');
+        throw new Error('云端未找到句签同步数据');
       }
 
       const payload = await this.downloadJsonWithRetry<ChatGPTSyncPayload>(token, metadata.id);

@@ -2,11 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import browser from 'webextension-polyfill';
 
-import {
-  chatgptAdapter,
-  seekAndScrollToTimelineNode,
-  type ChatGPTDomMessageIndexEntry,
-} from '@/core/adapters/chatgptAdapter';
+import { chatgptAdapter, seekAndScrollToTimelineNode } from '@/core/adapters/chatgptAdapter';
 import {
   CHATGPT_PROMPT_VAULT_STORAGE_KEY,
   listChatGPTPrompts,
@@ -40,7 +36,6 @@ import {
   requestChatGPTQuotaRefresh,
   requestCurrentChatGPTConversationCapture,
 } from '../chatgptConversationCapture';
-import { MessageHoverActions } from './MessageHoverActions';
 import { PromptCommandPalette, type CommandPaletteTab } from './PromptCommandPalette';
 import { QuotaStatusBar } from './QuotaStatusBar';
 import { TimelineDrawer } from './TimelineDrawer';
@@ -75,7 +70,6 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteTab, setPaletteTab] = useState<CommandPaletteTab>('prompts');
-  const [prefillPrompt, setPrefillPrompt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -216,7 +210,6 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
       if (isAltK || isModShiftP) {
         event.preventDefault();
         event.stopPropagation();
-        setPrefillPrompt(null);
         setPaletteTab('prompts');
         setPaletteOpen((open) => !open);
       }
@@ -267,36 +260,6 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
     );
   };
 
-  const handleToggleHoverEntryStar = async (entry: ChatGPTDomMessageIndexEntry) => {
-    const convId = chatgptAdapter.getConversationId();
-    if (!convId) {
-      showToast(language === 'zh' ? '请先进入一个具体对话再收藏' : 'Open a conversation to star');
-      return;
-    }
-
-    const result = await toggleChatGPTStarredMessage({
-      conversationId: convId,
-      conversationTitle: chatgptAdapter.getConversationTitle() || 'Untitled conversation',
-      url: location.href,
-      turnId: entry.turnId,
-      messageId: entry.messageId,
-      messageAnchor: entry.anchor,
-      role: entry.role,
-      snippet: entry.normalizedText,
-      fingerprint: entry.fingerprint,
-    });
-    setStarredMessages(result.messages);
-    showToast(
-      result.starred
-        ? language === 'zh'
-          ? '已收藏消息'
-          : 'Message starred'
-        : language === 'zh'
-          ? '已取消收藏'
-          : 'Star removed',
-    );
-  };
-
   return (
     <>
       <QuotaStatusBar
@@ -305,7 +268,6 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
         slashEnabled={settings.slashTriggerEnabled}
         onRefreshQuota={() => requestChatGPTQuotaRefresh(true)}
         onOpenCommandPalette={() => {
-          setPrefillPrompt(null);
           setPaletteTab('prompts');
           setPaletteOpen(true);
         }}
@@ -337,29 +299,15 @@ export function ContentApp({ shadowHost }: ContentAppProps) {
         onNotify={showToast}
       />
 
-      <MessageHoverActions
-        enabled={settings.hoverActionsEnabled}
-        starredKeys={starredKeys}
-        conversationId={conversationId}
-        onToggleStar={(entry) => void handleToggleHoverEntryStar(entry)}
-        onSaveAsPrompt={(text) => {
-          setPrefillPrompt(text);
-          setPaletteTab('prompts');
-          setPaletteOpen(true);
-        }}
-      />
-
       <PromptCommandPalette
         open={paletteOpen}
         initialTab={paletteTab}
-        prefillPromptContent={prefillPrompt}
         slashEnabled={settings.slashTriggerEnabled}
         prompts={prompts}
         starredMessages={starredMessages}
         timelineNodes={nodes}
         onClose={() => {
           setPaletteOpen(false);
-          setPrefillPrompt(null);
         }}
         onPromptsChanged={setPrompts}
         onStarredChanged={setStarredMessages}

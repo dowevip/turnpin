@@ -3,18 +3,26 @@
   "short_name": "Turnpin",
   "description": "Search conversations, bookmark replies, and reuse prompts in ChatGPT.",
   "action": {
-    "default_icon": "public/dev-icon-32.png",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "dev-icon-32.png"
+    },
     "default_popup": "src/pages/popup/index.html"
   },
   "icons": {
-    "128": "public/dev-icon-128.png"
+    "16": "icon-16.png",
+    "32": "dev-icon-32.png",
+    "48": "icon-48.png",
+    "128": "dev-icon-128.png"
   },
   "web_accessible_resources": [
     {
       "resources": [
         "dev-icon-128.png",
         "dev-icon-32.png",
+        "icon-16.png",
         "icon-32.png",
+        "icon-48.png",
         "icon-128.png",
         "assets/*.js",
         "assets/*.png"

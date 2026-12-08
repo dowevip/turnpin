@@ -8,7 +8,6 @@ export type ChatGPTExtensionSettings = {
   timelinePinned: boolean;
   quotaPillVisible: boolean;
   slashTriggerEnabled: boolean;
-  hoverActionsEnabled: boolean;
   themeMode: ChatGPTThemeMode;
 };
 
@@ -18,7 +17,6 @@ export const CHATGPT_SETTINGS_STORAGE_KEYS = {
   TIMELINE_PINNED: 'chatgptEther.timeline.pinned',
   QUOTA_PILL_VISIBLE: 'chatgptEther.quotaPill.visible',
   SLASH_TRIGGER_ENABLED: 'chatgptEther.slashTrigger.enabled',
-  HOVER_ACTIONS_ENABLED: 'chatgptEther.hoverActions.enabled',
   THEME_MODE: 'chatgptEther.themeMode',
   LEGACY_DARK_MODE: 'darkMode',
 } as const;
@@ -29,7 +27,6 @@ export const DEFAULT_CHATGPT_SETTINGS: ChatGPTExtensionSettings = {
   timelinePinned: false,
   quotaPillVisible: true,
   slashTriggerEnabled: true,
-  hoverActionsEnabled: true,
   themeMode: 'auto',
 };
 
@@ -59,7 +56,6 @@ export async function getChatGPTSettings(): Promise<ChatGPTExtensionSettings> {
       timelinePinned: raw[CHATGPT_SETTINGS_STORAGE_KEYS.TIMELINE_PINNED] === true,
       quotaPillVisible: raw[CHATGPT_SETTINGS_STORAGE_KEYS.QUOTA_PILL_VISIBLE] !== false,
       slashTriggerEnabled: raw[CHATGPT_SETTINGS_STORAGE_KEYS.SLASH_TRIGGER_ENABLED] !== false,
-      hoverActionsEnabled: raw[CHATGPT_SETTINGS_STORAGE_KEYS.HOVER_ACTIONS_ENABLED] !== false,
       themeMode: normalizeThemeMode(
         raw[CHATGPT_SETTINGS_STORAGE_KEYS.THEME_MODE],
         raw[CHATGPT_SETTINGS_STORAGE_KEYS.LEGACY_DARK_MODE],
@@ -89,9 +85,6 @@ export async function updateChatGPTSettings(
   }
   if (typeof partial.slashTriggerEnabled === 'boolean') {
     update[CHATGPT_SETTINGS_STORAGE_KEYS.SLASH_TRIGGER_ENABLED] = partial.slashTriggerEnabled;
-  }
-  if (typeof partial.hoverActionsEnabled === 'boolean') {
-    update[CHATGPT_SETTINGS_STORAGE_KEYS.HOVER_ACTIONS_ENABLED] = partial.hoverActionsEnabled;
   }
   if (partial.themeMode) {
     update[CHATGPT_SETTINGS_STORAGE_KEYS.THEME_MODE] = partial.themeMode;

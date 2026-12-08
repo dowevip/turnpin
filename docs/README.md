@@ -5,4 +5,4 @@
 - [Project guide and source installation](../README.md)
 - [Privacy notice](../PRIVACY.md)
 - [Changelog](../CHANGELOG.md)
-- [Project website](https://chatgpt-ether.shuspace.cn/)
+- [Project website](https://turnpin.shuspace.cn/)

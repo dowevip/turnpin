@@ -14,12 +14,12 @@ Current-conversation text and structured responses are processed in memory. Turn
 
 Turnpin stores your prompts, bookmarks, preferences, Google Drive sync state, and the latest quota snapshot. The local usage counter uses detected send times and model labels when available. Bookmarks include a conversation title and URL, message identifiers, and a short excerpt of up to 280 characters.
 
-If you explicitly save message text as a prompt, that text is stored in the prompt vault and treated like any other saved prompt.
+If you save text as a prompt, that text is stored in the prompt vault and treated like any other saved prompt.
 
 ## Optional Google Drive backup
 
 After you authorize Google Drive, you can upload manually or download and merge an existing backup. If you also enable automatic upload, prompt or bookmark changes can trigger a background upload. The extension stores its backup in your own Google Drive `appDataFolder` and uses the Drive API for its own backup file.
 
-The backup includes saved prompts and tags, bookmark metadata and excerpts, and supported extension settings. It does not include ChatGPT session credentials, quota snapshots, local send statistics, attachments, screenshots, or raw conversation transcripts. Content you deliberately saved as a prompt is included with the rest of your vault.
+The backup includes saved prompts and tags, bookmark metadata and excerpts, and supported extension settings. It does not include ChatGPT session credentials, quota snapshots, local send statistics, attachments, screenshots, or raw conversation transcripts. Content you save in the prompt vault is included with the rest of your vault.
 
 Turnpin does not send your data to advertising or analytics services or sell user data.

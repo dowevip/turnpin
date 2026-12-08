@@ -676,46 +676,6 @@ export const SHADOW_STYLES = `
     padding: 0 1px;
   }
 
-  /* ── Message Hover Floating Action Pill ── */
-  .ce-hover-chip {
-    position: fixed;
-    z-index: 2147482998;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 3px;
-    border-radius: 999px;
-    border: 1px solid var(--ce-border);
-    background: var(--ce-bg);
-    backdrop-filter: blur(12px);
-    box-shadow: var(--ce-shadow-sm);
-    pointer-events: auto;
-  }
-
-  .ce-hover-chip-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 999px;
-    border: 0;
-    background: transparent;
-    color: var(--ce-text);
-    font-size: 11px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .ce-hover-chip-btn:hover {
-    background: var(--ce-hover);
-  }
-
-  .ce-hover-chip-btn.starred {
-    color: var(--ce-amber);
-  }
-
   /* ── Inline Slash Menu ── */
   .ce-slash-menu {
     position: fixed;

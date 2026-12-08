@@ -37,11 +37,6 @@ const FEATURE_SETTINGS = [
     zh: ['双斜杠调用提示词', '在输入框开头或空格后输入 //。'],
     en: ['Double-slash prompts', 'Type // at the start of the composer or after a space.'],
   },
-  {
-    key: 'hoverActionsEnabled',
-    zh: ['消息悬浮操作', '将鼠标移到消息上即可收藏或存为提示词。'],
-    en: ['Message hover actions', 'Hover over a message to star it or save it as a prompt.'],
-  },
 ] as const;
 
 function SettingRow({

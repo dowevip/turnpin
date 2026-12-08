@@ -6,15 +6,15 @@
   <title>Privacy Notice · Turnpin / 句签</title>
   <meta name="description" content="Privacy policy for Turnpin, a Chrome extension for ChatGPT prompt management, conversation timeline, starred messages, and safe Google Drive metadata sync." />
   <meta name="robots" content="index, follow" />
-  <link rel="canonical" href="https://chatgpt-ether.shuspace.cn/privacy.html" />
-  <link rel="alternate" hreflang="en" href="https://chatgpt-ether.shuspace.cn/privacy.html" />
-  <link rel="alternate" hreflang="zh-CN" href="https://chatgpt-ether.shuspace.cn/privacy.html#zh" />
-  <link rel="alternate" hreflang="x-default" href="https://chatgpt-ether.shuspace.cn/privacy.html" />
+  <link rel="canonical" href="https://turnpin.shuspace.cn/privacy.html" />
+  <link rel="alternate" hreflang="en" href="https://turnpin.shuspace.cn/privacy.html" />
+  <link rel="alternate" hreflang="zh-CN" href="https://turnpin.shuspace.cn/privacy.html#zh" />
+  <link rel="alternate" hreflang="x-default" href="https://turnpin.shuspace.cn/privacy.html" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Turnpin" />
   <meta property="og:title" content="Privacy Notice · Turnpin / 句签" />
   <meta property="og:description" content="Turnpin does not read cookies or browsing history, does not request all_urls, and does not sync full ChatGPT conversation transcripts." />
-  <meta property="og:url" content="https://chatgpt-ether.shuspace.cn/privacy.html" />
+  <meta property="og:url" content="https://turnpin.shuspace.cn/privacy.html" />
   <meta name="theme-color" content="#111019" />
   <link rel="icon" href="./assets/turnpin-icon.png" type="image/png" />
   <link rel="stylesheet" href="./assets/ether.css" />
@@ -42,23 +42,23 @@
       <p>Current-conversation text and structured responses are processed in memory. Turnpin does not automatically scan your conversation history or store it as a transcript archive.</p>
       <h2>Browser storage</h2>
       <p>Turnpin stores your prompts, bookmarks, preferences, Google Drive sync state, and the latest quota snapshot. The local usage counter uses detected send times and model labels when available. Bookmarks include a conversation title and URL, message identifiers, and a short excerpt of up to 280 characters.</p>
-      <p>If you explicitly save message text as a prompt, that text is stored in the prompt vault and treated like any other saved prompt.</p>
+      <p>If you save text as a prompt, that text is stored in the prompt vault and treated like any other saved prompt.</p>
       <h2>Optional Google Drive backup</h2>
       <p>After you authorize Google Drive, you can upload manually or download and merge an existing backup. If you also enable automatic upload, prompt or bookmark changes can trigger a background upload. The extension stores its backup in your own Google Drive <code>appDataFolder</code> and uses the Drive API for its own backup file.</p>
-      <p>The backup includes saved prompts and tags, bookmark metadata and excerpts, and supported extension settings. It does not include ChatGPT session credentials, quota snapshots, local send statistics, attachments, screenshots, or raw conversation transcripts. Content you deliberately saved as a prompt is included with the rest of your vault.</p>
+      <p>The backup includes saved prompts and tags, bookmark metadata and excerpts, and supported extension settings. It does not include ChatGPT session credentials, quota snapshots, local send statistics, attachments, screenshots, or raw conversation transcripts. Content you save in the prompt vault is included with the rest of your vault.</p>
       <p>Turnpin does not send your data to advertising or analytics services or sell user data.</p>
       <section class="zh-note" id="zh" lang="zh-CN">
         <h2>中文隐私说明</h2>
-        <p>本说明适用于 句签的当前源码版本。句签是一款独立开发的 Chrome 扩展，用于 ChatGPT 网页端。</p>
+        <p>本说明适用于句签的当前源码版本。句签是一款独立开发的 Chrome 扩展，用于 ChatGPT 网页端。</p>
         <h2>ChatGPT 页面和账号数据</h2>
         <p>扩展读取 <code>chatgpt.com</code> 上当前打开的对话，用于生成时间轴、搜索、定位，以及收藏消息和保存提示词。扩展也会使用 ChatGPT 网页端的内部接口读取当前对话和额度数据。这些请求复用现有的 ChatGPT 登录会话，并发往 <code>chatgpt.com</code>。所用登录凭据保留在页面内存中，不会写入扩展存储或发送到 Google Drive。浏览器可能随同源请求携带 Cookie，扩展不会读取 Cookie 的值，也不会读取浏览历史或申请访问所有网站的权限。</p>
         <p>当前对话的文本和结构化响应在内存中处理。扩展不会自动遍历历史对话，也不会将历史对话保存为聊天档案。</p>
         <h2>浏览器本地存储</h2>
         <p>扩展保存你的提示词、收藏、偏好设置、Google Drive 同步状态和最近的额度快照。本机发送统计使用检测到的发送时间和可用的模型标识。收藏包含对话标题和链接、消息标识，以及最多 280 字符的短摘要。</p>
-        <p>如果你主动把一段消息文字存为提示词，保存的内容会和其他提示词一样进入提示词库。</p>
+        <p>如果你把文字存为提示词，保存的内容会和其他提示词一样进入提示词库。</p>
         <h2>可选的 Google Drive 备份</h2>
         <p>授权 Google Drive 后，你可以手动上传或下载并合并备份。如果同时启用自动上传，提示词或收藏变动可能触发后台上传。扩展在你自己的 Google Drive <code>appDataFolder</code> 中保存备份，并通过 Drive API 读写扩展自己的备份文件。</p>
-        <p>备份包含已保存的提示词和标签、收藏元数据和短摘要，以及扩展支持同步的设置。备份不包含 ChatGPT 登录凭据、额度快照、本机发送统计、附件、截图或原始对话记录。你主动存为提示词的对话文字会随提示词库一同备份。</p>
+        <p>备份包含已保存的提示词和标签、收藏元数据和短摘要，以及扩展支持同步的设置。备份不包含 ChatGPT 登录凭据、额度快照、本机发送统计、附件、截图或原始对话记录。你保存在提示词库中的内容会随提示词库一同备份。</p>
         <p>扩展不会向广告或统计分析服务发送你的数据，也不会出售用户数据。</p>
       </section>
   </main>

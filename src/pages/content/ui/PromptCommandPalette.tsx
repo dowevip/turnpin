@@ -29,7 +29,6 @@ export type CommandPaletteTab = 'prompts' | 'starred';
 type PromptCommandPaletteProps = {
   open: boolean;
   initialTab?: CommandPaletteTab;
-  prefillPromptContent?: string | null;
   slashEnabled: boolean;
   prompts: ChatGPTPromptVaultItem[];
   starredMessages: ChatGPTStarredMessage[];
@@ -75,7 +74,6 @@ function matchesPrompt(prompt: ChatGPTPromptVaultItem, query: string): boolean {
 export function PromptCommandPalette({
   open,
   initialTab = 'prompts',
-  prefillPromptContent,
   slashEnabled,
   prompts,
   starredMessages,
@@ -112,22 +110,12 @@ export function PromptCommandPalette({
   useEffect(() => {
     if (open) {
       setTab(initialTab);
-      if (prefillPromptContent) {
-        setDraft({
-          title: prefillPromptContent.slice(0, 32),
-          content: prefillPromptContent,
-          tagsText: '',
-          favorite: false,
-        });
-        setShowEditor(true);
-      } else {
-        setShowEditor(false);
-      }
+      setShowEditor(false);
       window.setTimeout(() => searchInputRef.current?.focus(), 40);
     } else {
       setPendingPrompt(null);
     }
-  }, [initialTab, open, prefillPromptContent]);
+  }, [initialTab, open]);
 
   const slashMatches = useMemo(() => {
     if (!slashTrigger) return [];

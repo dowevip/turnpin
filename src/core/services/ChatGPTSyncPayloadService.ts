@@ -147,8 +147,6 @@ function sanitizeSettings(value: unknown): ChatGPTSyncSettings {
       typeof value.quotaPillVisible === 'boolean' ? value.quotaPillVisible : undefined,
     slashTriggerEnabled:
       typeof value.slashTriggerEnabled === 'boolean' ? value.slashTriggerEnabled : undefined,
-    hoverActionsEnabled:
-      typeof value.hoverActionsEnabled === 'boolean' ? value.hoverActionsEnabled : undefined,
     themeMode:
       value.themeMode === 'auto' || value.themeMode === 'light' || value.themeMode === 'dark'
         ? normalizeThemeMode(value.themeMode)
@@ -258,7 +256,6 @@ export async function exportChatGPTSyncPayload(): Promise<ChatGPTSyncPayload> {
         timelinePinned: settings.timelinePinned,
         quotaPillVisible: settings.quotaPillVisible,
         slashTriggerEnabled: settings.slashTriggerEnabled,
-        hoverActionsEnabled: settings.hoverActionsEnabled,
         themeMode: settings.themeMode,
       },
       timeMetadata: {},

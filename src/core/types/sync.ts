@@ -70,7 +70,6 @@ export type ChatGPTSyncSettings = {
   timelinePinned?: boolean;
   quotaPillVisible?: boolean;
   slashTriggerEnabled?: boolean;
-  hoverActionsEnabled?: boolean;
   themeMode?: 'auto' | 'light' | 'dark';
 };
 
